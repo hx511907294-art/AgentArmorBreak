@@ -1770,6 +1770,9 @@ if (isEntry) {
     const saveBaseline = argv.includes('--save-baseline');
     const showBaseline = argv.includes('--baseline');
     const clearBaseline = argv.includes('--baseline-clear');
+    
+    
+    const strict = argv.includes('--strict');
     runDoctor().then((report) => {
       if (clearBaseline) {
         const cleared = clearDoctorBaseline();
@@ -1814,6 +1817,7 @@ if (isEntry) {
         process.exit(report.ok ? 0 : 2);
       }
       console.log(JSON.stringify(report, null, 2));
+      if (strict) process.exit((report.counts.error + report.counts.warn) > 0 ? 1 : 0);
       process.exit(report.ok ? 0 : 2);
     }).catch((err) => {
       console.error(`诊断失败：${err?.message || err}`);

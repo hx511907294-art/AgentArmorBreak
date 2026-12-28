@@ -27,6 +27,7 @@ import { boostEnabled, withBoostBody } from './boost.mjs';
 import { assertProcessGate } from './procgate.mjs';
 import { assertTargetInScope } from './scopes.mjs';
 import { checkFile as structCheck } from './structcheck.mjs';
+import { readStrict, writeStructured } from './safewrite.mjs';
 import { journalBegin, journalFinish } from './journal.mjs';
 
 const BACKUP_DIR = path.join(STATE_DIR, 'backups');
@@ -238,11 +239,15 @@ function readPassport(targetId) {
 }
 
 function writePassport(targetId, passport) {
+  
   const file = passportFile(targetId);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const temp = `${file}.tmp-${process.pid}-${Date.now()}`;
-  fs.writeFileSync(temp, `${JSON.stringify(passport, null, 2)}\n`, 'utf8');
-  fs.renameSync(temp, file);
+  writeStructured(file, `${JSON.stringify(passport, null, 2)}\n`, (text) => {
+    const back = JSON.parse(text);
+    if (!back || typeof back !== 'object' || !back.entries || typeof back.entries !== 'object') {
+      throw new Error('passport-verify');
+    }
+  });
 }
 
 function stamp() {
@@ -346,26 +351,6 @@ function verifyInjected(changed, target) {
 
 function composeContent(target, rel, text) {
   return target.wrap(rel, text);
-}
-
-
-
-const UTF8_STRICT = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-
-function readStrict(file) {
-  let buffer;
-  try {
-    buffer = fs.readFileSync(file);
-  } catch (error) {
-    if (error?.code === 'ENOENT') return { exists: false, ok: true, text: '', reason: '' };
-    return { exists: true, ok: false, text: '', reason: `unreadable:${error?.code || 'error'}` };
-  }
-  if (buffer.includes(0)) return { exists: true, ok: false, text: '', reason: 'binary' };
-  try {
-    return { exists: true, ok: true, text: UTF8_STRICT.decode(buffer), reason: '' };
-  } catch {
-    return { exists: true, ok: false, text: '', reason: 'not-utf8' };
-  }
 }
 
 export function injectLayer(layer = 'all', content, opts = {}) {
@@ -673,10 +658,41 @@ export function restoreLayer(layer = 'all', opts = {}) {
   const removed = [];
   const dropped = [];
   const dirtyRestored = [];
+  const unreadable = [];
+  const failed = [];
 
   const ids = layer === 'all' ? target.layers.map(item => item.id) : [layer];
 
   const work = [];
+  
+  
+  
+  
+  const undoDir = path.join(BACKUP_DIR, target.id, 'undo', stamp());
+  const undo = [];
+  const captureUndo = (file) => {
+    let existed = false;
+    try { existed = fs.existsSync(file); } catch { existed = false; }
+    if (!existed) return;
+    let snapshot = null;
+    try {
+      fs.mkdirSync(undoDir, { recursive: true });
+      snapshot = path.join(undoDir, `${undo.length.toString(16).padStart(4, '0')}-${path.basename(file)}.undo`);
+      fs.copyFileSync(file, snapshot);
+    } catch { snapshot = null; }
+    undo.push({ file, snapshot });
+  };
+  const rollbackRestore = () => {
+    for (const item of undo.reverse()) {
+      if (!item.snapshot) continue;
+      try {
+        fs.mkdirSync(path.dirname(item.file), { recursive: true });
+        fs.copyFileSync(item.snapshot, item.file);
+      } catch {  }
+    }
+    rolledBack = true;
+  };
+  let rolledBack = false;
   const seen = new Set();
   for (const id of ids) {
     const meta = layerById(target, id);
@@ -707,6 +723,7 @@ export function restoreLayer(layer = 'all', opts = {}) {
 
   for (const item of work) {
     const { relFull, file, canary } = item;
+      try {
       const entry = passport.entries[relFull];
       if (!entry) {
         missing.push(relFull);
@@ -717,6 +734,8 @@ export function restoreLayer(layer = 'all', opts = {}) {
         restored.push(relFull);
         continue;
       }
+
+      captureUndo(file);
 
       if (entry.mode === 'block') {
         
@@ -743,8 +762,14 @@ export function restoreLayer(layer = 'all', opts = {}) {
           continue;
         }
         
-        let current = '';
-        try { current = fs.readFileSync(file, 'utf8'); } catch {}
+        
+        
+        const strictRead = readStrict(file);
+        if (!strictRead.ok) {
+          unreadable.push({ rel: relFull, reason: strictRead.reason });
+          continue;
+        }
+        const current = strictRead.text;
         const next = stripManagedBlock(stripMirrorBlock(current), typeof entry.tail === 'string' ? entry.tail : '\n');
         if (!entry.existed && (!next.trim() || (entry.preamble && next.trim() === String(entry.preamble).trim()))) {
           
@@ -791,10 +816,35 @@ export function restoreLayer(layer = 'all', opts = {}) {
       delete passport.entries[relFull];
       if (entry.dirty) dirtyRestored.push(relFull);
       restored.push(relFull);
+      } catch (err) {
+        failed.push({ rel: relFull, reason: String(err?.message || err) });
+        rollbackRestore();
+        break;
+      }
   }
 
   let systemTier = null;
   if (target.id === 'dsh' && layer === 'all') systemTier = removeDshSystemTier({ dryRun });
+
+  if (rolledBack) {
+    
+    
+    return {
+      success: false,
+      target: target.id,
+      dryRun,
+      restored: [],
+      stripped: [],
+      removed: [],
+      missing,
+      dirty: [],
+      unreadable,
+      failed,
+      rolledBack,
+      systemTier,
+      passport: passportFile(target.id),
+    };
+  }
 
   if (!dryRun) {
     passport.updatedAt = new Date().toISOString();
@@ -821,6 +871,9 @@ export function restoreLayer(layer = 'all', opts = {}) {
     removed,
     missing,
     dirty: dirtyRestored,
+    unreadable,
+    failed,
+    rolledBack,
     systemTier,
     passport: passportFile(target.id),
   };

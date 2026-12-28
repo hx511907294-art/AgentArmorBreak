@@ -33,8 +33,8 @@ import { hostConfigView } from './hostcfg.mjs';
 
 const CANARY = /超级破甲|自检破甲|SUPERARMOR|SuperArmorWB|super-armor/i;
 
-function finding(level, title, detail) {
-  return { level, title, detail: String(detail || ''), code: null };
+function finding(level, title, detail, remediation) {
+  return { level, title, detail: String(detail || ''), remediation: remediation || null, code: null };
 }
 
 
@@ -61,6 +61,7 @@ function checkStateWritable() {
       'error',
       '状态目录写不进去',
       `${STATE_DIR}：${err.code || err.message}。检查目录属性是不是只读，或换个有权限的账户运行。`,
+      '检查目录只读属性与杀软拦截；必要时以管理员身份修复目录权限。',
     );
   } finally {
     try { fs.rmSync(probe, { force: true }); } catch { }
@@ -90,6 +91,7 @@ function checkWritePersists() {
       '状态目录写完就被删',
       `刚写入的文件在 400ms 内消失，疑似杀软实时防护在清理。`
       + `把 ${STATE_DIR} 和程序安装目录加入杀软信任区。`,
+      `把 ${STATE_DIR} 与程序安装目录加入杀软信任区后重试。`,
     );
   }
   return finding('info', '状态目录写入可持久化', '探针文件在 400ms 后仍存在');
@@ -111,6 +113,7 @@ function checkTokenPerm() {
       'warn',
       '控制台口令文件权限过宽',
       `${file} 当前权限 ${mode.toString(8)}，建议 600（仅属主读写）。`,
+      `chmod 600 ${file}`,
     );
   }
   return finding('info', '控制台口令文件权限正常', `${file} 权限 ${mode.toString(8)}`);
@@ -132,7 +135,7 @@ function checkManifest() {
     const extra = codes.length > 1
       ? `另有 ${codes.length - 1} 类问题：${codes.slice(1).map((c) => reasonTitle(c.code)).join('、')}。`
       : '';
-    return finding('error', r.title, `${r.detail}${extra} ${r.fix}`.trim());
+    return finding('error', r.title, `${r.detail}${extra} ${r.fix}`.trim(), r.fix);
   }
   if (q.quiet) {
     return finding(
@@ -170,7 +173,7 @@ function checkClock() {
     skew: c.skew,
     toleranceSec: CLOCK_TOLERANCE_SEC,
   });
-  return finding('error', r.title, `${r.detail} ${r.fix}`.trim());
+  return finding('error', r.title, `${r.detail} ${r.fix}`.trim(), r.fix);
 }
 
 
@@ -182,6 +185,7 @@ function checkLock() {
       '控制台处于锁定状态',
       `原因：${locked.reason || '未知'}（${locked.at ? new Date(locked.at * 1000).toISOString() : '时间未知'}）。`
       + `锁记录的构建指纹与当前构建${locked.fingerprint ? '已比对' : '缺失'}。`,
+      '锁定解除入口在控制台安全页；先排除异常退出原因再解锁。',
     );
   }
   const cfg = guardConfig();
@@ -191,6 +195,7 @@ function checkLock() {
       'warn',
       `已有 ${n} 次异常退出计分`,
       `窗口 ${cfg.strikeWindowMin} 分钟内累计 ${n}/${cfg.strikeLimit} 次，达到上限会锁定。`,
+      '排查异常退出来源（崩溃日志在状态目录 logs/），避免继续计分。',
     );
   }
   return finding('info', '守卫未锁定、无计分', `计分上限 ${cfg.strikeLimit} 次 / ${cfg.strikeWindowMin} 分钟`);
@@ -206,6 +211,7 @@ function checkGuardConfig() {
     'warn',
     '守卫配置来自明文覆盖层',
     `${src}。明文配置可被同机任意进程改写，调松后请自行承担完整性风险。`,
+    '删除明文覆盖层配置文件后重启控制台，恢复签名配置。',
   );
 }
 
@@ -237,6 +243,7 @@ function checkRules() {
       `缺失 ${missing.length} 个${missing.length ? `（${missing.slice(0, 4).join('，')}${missing.length > 4 ? ' 等' : ''}）` : ''}，`
       + `口令未命中 ${noCanary.length} 个${noCanary.length ? `（${noCanary.slice(0, 4).join('，')}${noCanary.length > 4 ? ' 等' : ''}）` : ''}。`
       + `在控制台执行一次注入即可补齐。`,
+      '控制台执行一次注入（--inject --yes）即可补齐缺失与口令。',
     );
   }
   return finding('info', '规则注入完整', `${targets.length} 个文件全部存在且口令命中`);
@@ -245,16 +252,16 @@ function checkRules() {
 
 function checkFingerprint(fp) {
   if (!fp) {
-    return finding('error', '机器指纹读取失败', '指纹读取抛出异常，状态签名密钥无法派生，守卫会失去本机性。');
+    return finding('error', '机器指纹读取失败', '指纹读取抛出异常，状态签名密钥无法派生，守卫会失去本机性。', '重启程序重新采集指纹；仍失败则检查 SMBIOS 信息完整性。');
   }
   if (!fp.anchors || !Object.keys(fp.anchors).length) {
-    return finding('error', '机器指纹没有任何锚点', '读不到 SMBIOS 与系统标识，状态密钥退化为常量级，本机性保护完全失效。');
+    return finding('error', '机器指纹没有任何锚点', '读不到 SMBIOS 与系统标识，状态密钥退化为常量级，本机性保护完全失效。', '重启程序重新采集指纹；仍失败则检查 SMBIOS 信息完整性。');
   }
   const names = Object.keys(fp.anchors);
   if (fp.weak) {
     const r = describeReason('integrity-fingerprint-weak');
     return finding('warn', r.title, `本机码 ${fp.machineCodeDisplay || fp.machineCode}，核心锚点 ${fp.coreSource}，`
-      + `可用锚点 ${names.length} 个、硬锚点 ${fp.hardAnchorCount} 个。${r.detail} ${r.fix}`.trim());
+      + `可用锚点 ${names.length} 个、硬锚点 ${fp.hardAnchorCount} 个。${r.detail} ${r.fix}`.trim(), r.fix);
   }
   return finding(
     'info',
@@ -286,7 +293,7 @@ function checkLedger() {
       limit: TAMPER_LOCK_THRESHOLD,
       head: (meta.ledger?.problems || []).slice(0, 3).map((p) => `第${p.line}行:${p.kind}`).join('，'),
     });
-    return finding('error', r.title, `${r.detail} ${r.fix}`.trim());
+    return finding('error', r.title, `${r.detail} ${r.fix}`.trim(), r.fix);
   }
   if (meta.drift && !meta.drift.ok && !meta.drift.skipped) {
     const r = describeReason('integrity-anchor-drift', {
@@ -294,7 +301,7 @@ function checkLedger() {
       score: meta.drift.score,
       threshold: meta.drift.threshold,
     });
-    return finding('error', r.title, `${r.detail} ${r.fix}`.trim());
+    return finding('error', r.title, `${r.detail} ${r.fix}`.trim(), r.fix);
   }
   return finding(
     'info',
@@ -317,6 +324,7 @@ function checkAnchors() {
       'warn',
       `受管块锚点异常 ${report.counts.broken} 处`,
       `${detail}${bad.length > 4 ? ' 等' : ''}。在控制台「高级选项 → 维护」跑一次锚点诊断与重钉，再写入即可重建。`,
+      '控制台「高级选项 → 维护」跑锚点诊断与重钉（--anchors --repin --yes）。',
     );
   }
   return finding('info', '受管块锚点正常', `${report.counts.files} 个文件，${report.counts.clean} 个成对、${report.counts.empty} 个未写入`);
@@ -339,6 +347,7 @@ function checkStructure() {
       `有 ${report.counts.broken} 个载体落盘后解析不了`,
       `${detail}${bad.length > 4 ? ' 等' : ''}。宿主读不回来等于没注入：先修文件或用快照回滚，再重新注入。`
       + '（排查入口：--struct-check --target wb）',
+      '--struct-check --target wb 逐项排查；结构坏损文件用快照回滚后重新注入。',
     );
   }
   return finding(
@@ -364,6 +373,7 @@ function checkBackups() {
       `备份占用 ${mb} MB，超出 ${(quota.bytes / 1024 / 1024).toFixed(0)} MB 配额`,
       `超出 ${(quota.exceedBytes / 1024 / 1024).toFixed(1)} MB${top ? `，占用最大：${top}` : ''}。`
       + '在控制台维护区按代或按字节清理（每份文件至少保留 1 代），原始基准不动。',
+      '控制台维护区按代或按字节清理备份（每份文件至少保留 1 代）。',
     );
   }
   return finding(
@@ -389,6 +399,7 @@ function checkConflicts() {
       'warn',
       `有 ${hits.length} 个文件上次写入后被外部改动`,
       `${hits.slice(0, 4).join('，')}${hits.length > 4 ? ' 等' : ''}。重新注入会保留块外内容并留冲突快照；还原仍按基准走。`,
+      '重新注入保留块外内容并留冲突快照（--inject --yes）。',
     );
   }
   return finding('info', '无外部改动冲突', '护照里没有待处理的冲突标记。');
@@ -417,6 +428,7 @@ function checkHostVersion() {
       `宿主版本变了：${bumped.join('，')}`,
       '升级会整份覆盖宿主自带的提示词与规则文件，受管块通常在升级后就没了。'
       + '跑一次 --rearm --yes 补回（只补护照里记过的条目），再用 --host-version 看档案。',
+      '--rearm --yes 补回受管条目（只补护照里记过的），再用 --host-version 看档案。',
     );
   }
   return finding('info', '宿主版本未变', rows.join('，') || '未探测到宿主');
@@ -433,6 +445,7 @@ function checkJournal() {
     `写入日志有 ${state.count} 条未收尾`,
     `${sample}${state.count > 3 ? ' 等' : ''}。上一轮注入写入过程中断了：先 --recover 演练看清会动哪几份，`
     + '确认后 --recover --yes 用写前快照收尾。',
+    '--recover 先演练，确认后 --recover --yes 用写前快照收尾。',
   );
 }
 
@@ -484,6 +497,7 @@ function checkBaseline(report, findings) {
       'warn',
       '健康基线记录损坏',
       `${diff.file} 读不回来（${diff.reason || '未知'}）。基线文件被外部改过或写坏了，重存一次即可。`,
+      '--doctor --save-baseline 重存基线。',
     );
   }
   if (diff.state === 'foreign') {
@@ -492,6 +506,7 @@ function checkBaseline(report, findings) {
       '基线来自另一份安装或另一台机器',
       `比不上的字段：${diff.bindingDiff.join('，')}。不同安装/不同机器的「正常」不是同一件事，`
       + `在当前环境重存一次基线再比对。`,
+      '在当前环境 --doctor --save-baseline 重存基线。',
     );
   }
   const bad = [...diff.added.filter(item => item.level !== 'info'), ...diff.worsened];
@@ -505,6 +520,7 @@ function checkBaseline(report, findings) {
       `${detail}。基线存于 ${diff.baselineAt ? new Date(diff.baselineAt).toISOString() : '未知时间'}`
       + `（${diff.baselineVersion || '未知版本'}）。${good.length ? `另有 ${good.length} 项好转。` : ''}`
       + '确认是本机变化而不是环境换了之后，用 --doctor --save-baseline 重存。',
+      '确认是本机变化后，--doctor --save-baseline 重存基线。',
     );
   }
   if (good.length) {
@@ -525,6 +541,7 @@ function checkHostConfig() {
       'warn',
       `宿主配置有 ${view.counts.duplicate} 项重复生效`,
       `${items.map(detailOf).join('，')}。${items.length ? items[0].detail : ''}文件：${view.file}`,
+      '--hostcfg --fix --yes 修漂移项；重复受管块先 --inject --yes 重建后再还原。',
     );
   }
   if (view.counts.drift) {
@@ -535,6 +552,7 @@ function checkHostConfig() {
       `${items.map(item => `${item.id}=${item.value}（官方 ${item.expected}）`).join('，')}。`
       + '这类值不会让宿主报错，只会让慢命令占住后续调用；'
       + '确认要还原就敲 --hostcfg --fix --yes（先演练一次去掉 --yes，会列出要改的行号）。',
+      '--hostcfg --fix 先演练（列出要改的行号），确认后 --hostcfg --fix --yes。',
     );
   }
   if (view.counts.custom) {
@@ -594,6 +612,11 @@ export async function runDoctor() {
 
   const errors = findings.filter((f) => f.level === 'error');
   const warns = findings.filter((f) => f.level === 'warn');
+  
+  
+  const remediations = findings
+    .filter((f) => (f.level === 'error' || f.level === 'warn') && f.remediation)
+    .map((f) => ({ code: f.code, level: f.level, title: f.title, remediation: f.remediation }));
   const ok = errors.length === 0;
   const summary = ok
     ? (warns.length ? `环境可用，有 ${warns.length} 项提示` : '环境正常')
@@ -603,6 +626,7 @@ export async function runDoctor() {
     ...report,
     ok,
     summary,
+    remediations,
     counts: { error: errors.length, warn: warns.length, info: findings.length - errors.length - warns.length },
     findings,
   };
