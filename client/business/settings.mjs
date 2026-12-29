@@ -22,6 +22,23 @@ const SCHEMA = {
     if (!Number.isFinite(num) || num < 0 || num > 1024 * 64) return undefined;
     return Math.round(num * 10) / 10;
   },
+  
+  
+  
+  hostAck: (value) => {
+    if (value === null || value === undefined) return null;
+    if (typeof value !== 'object' || Array.isArray(value)) return undefined;
+    const out = {};
+    for (const [key, at] of Object.entries(value)) {
+      if (!/^(wb|dsh|codex|claude|zcode|cursor|antigravity)@[0-9A-Za-z._+-]{1,40}$/.test(key)) continue;
+      out[key] = typeof at === 'string' && at ? at.slice(0, 40) : new Date().toISOString();
+    }
+    const keys = Object.keys(out).slice(0, 20);
+    if (!keys.length) return null;
+    const trimmed = {};
+    for (const key of keys) trimmed[key] = out[key];
+    return trimmed;
+  },
 };
 
 function sanitize(raw) {

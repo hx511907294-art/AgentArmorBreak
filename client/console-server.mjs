@@ -20,7 +20,8 @@ import {
 import { TARGETS, TARGET_IDS, targetById } from './business/targets.mjs';
 import { changePreview } from './business/diffview.mjs';
 import { scanPath as scanStructPath, scanTarget as scanStructTarget, structCheckHistory } from './business/structcheck.mjs';
-import { hostVersionAll, hostVersionHistory, probeHostVersion } from './business/hostversion.mjs';
+import { hostVersionAll, hostVersionHistory, probeHostVersion, ackHostVersion, resetHostAck } from './business/hostversion.mjs';
+import { runSmoke } from './business/smoke.mjs';
 import { fixHostConfig, hostConfigHistory, hostConfigView } from './business/hostcfg.mjs';
 import { journalState, journalHistory } from './business/journal.mjs';
 import { anchorPinState, diagnoseAnchors, reanchor, repairAnchors } from './business/anchors.mjs';
@@ -358,6 +359,10 @@ export function createConsoleServer(opts = {}) {
       }
       return sendJson(res, result);
     }
+    
+    if (pathname === '/api/smoke' && method === 'GET') {
+      return sendJson(res, await guard(() => runSmoke()));
+    }
     if (pathname === '/api/host-version' && method === 'GET') {
       if (url.searchParams.get('history') === '1') {
         return sendJson(res, await guard(() => hostVersionHistory(Number(url.searchParams.get('limit')) || 20)));
@@ -365,6 +370,23 @@ export function createConsoleServer(opts = {}) {
       const want = url.searchParams.get('target');
       if (want) return sendJson(res, await guard(() => probeHostVersion(targetById(want).id)));
       return sendJson(res, await guard(() => hostVersionAll()));
+    }
+    
+    if (pathname === '/api/host-version' && method === 'POST') {
+      const body = await readJson(req);
+      const action = String(body.action || '');
+      if (action === 'ack') {
+        return sendJson(res, await guard(() => {
+          const target = String(body.target || '').trim();
+          const version = String(body.version || '').trim();
+          if (!target || !version) throw new Error('放行需要给出 target 与 version');
+          return ackHostVersion(`${target}@${version}`);
+        }));
+      }
+      if (action === 'ack-reset') {
+        return sendJson(res, await guard(() => resetHostAck()));
+      }
+      throw new HttpError(400, '宿主版本只接受 ack / ack-reset');
     }
     
     if (pathname === '/api/journal' && method === 'GET') {
@@ -962,7 +984,11 @@ export function createConsoleServer(opts = {}) {
       return sendJson(res, await guard(() => backupUsage()));
     }
     if (pathname === '/api/housekeeping/history' && method === 'GET') {
-      return sendJson(res, housekeepingHistory(Number(url.searchParams.get('limit')) || 20));
+      return sendJson(res, await guard(() => housekeepingHistory(Number(url.searchParams.get('limit')) || 20, {
+        since: url.searchParams.get('since') || undefined,
+        mode: url.searchParams.get('mode') || undefined,
+        action: url.searchParams.get('action') || undefined,
+      })));
     }
     if (pathname === '/api/housekeeping/quota' && method === 'GET') {
       return sendJson(res, backupQuota());

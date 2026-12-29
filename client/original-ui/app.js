@@ -729,6 +729,9 @@
           + `${sum.failed ? ` / ${sum.failed} 项失败` : ''}`
           + `${sum.quotaMissed ? ` / ${sum.quotaMissed} 次未压到配额内` : ''}`
           + `${sum.lastAt ? `；最近 ${fmtDateTime(sum.lastAt)}` : ''}`);
+        const modeLabel = { quota: '配额', bytes: '字节', count: '代数', dedupe: '去重' };
+        const modes = Object.entries(sum.byMode || {}).map(([key, value]) => `${modeLabel[key] || key} ${value}`).join(' / ');
+        if (modes) lines.push(`按口径：${modes}`);
       }
       for (const item of history.items || []) {
         const mode = item.action === 'dedupe'
@@ -1578,6 +1581,24 @@
       maintOut(lines.join('\n'));
     } finally {
       setBusy($('maint-acceptance-history'), false);
+    }
+  }
+
+  
+  async function maintSmoke() {
+    setBusy($('maint-smoke'), true);
+    try {
+      const report = await api('/smoke');
+      const lines = [`验活卡：${report.passed || 0}/${report.total || 0} 步通过（只读，不落盘）`];
+      for (const step of report.steps || []) lines.push(`${step.ok ? '✓' : '✗'} ${step.title}：${step.detail}`);
+      lines.push('', report.ok ? '结论：结构判定、防守扫描、审计/恢复点链路都活着。' : '结论：有步骤失败，先按上面提示排查，别急着注入。');
+      maintOut(lines.join('\n'));
+      if (!report.ok) toast(`验活卡：${report.passed || 0}/${report.total || 0} 通过`, true);
+      else toast('验活卡全部通过');
+    } catch (error) {
+      maintOut(`验活卡失败：${error.message || error}`);
+    } finally {
+      setBusy($('maint-smoke'), false);
     }
   }
 
@@ -2838,6 +2859,7 @@
       ['maint-skills-uninstall', maintSkillsUninstall],
       ['maint-diff', maintDiff],
       ['maint-struct', maintStruct],
+      ['maint-smoke', maintSmoke],
       ['maint-hostcfg', maintHostCfg],
       ['maint-hostcfg-fix', maintHostCfgFix],
       ['maint-coverage', maintCoverage],
