@@ -16,9 +16,102 @@ import path from 'node:path';
 import { STATE_DIR, WORKBUDDY_HOME } from './config.mjs';
 import { TARGET_IDS, targetById, dshPaths } from './targets.mjs';
 import { readAsarPackage } from './asar.mjs';
+import { readSetting, writeSetting } from './settings.mjs';
 
 const HISTORY_FILE = path.join(STATE_DIR, 'host-versions.json');
 const HISTORY_MAX = 60;
+
+
+
+
+export const TESTED_HOST_RANGES = Object.freeze({
+  wb: Object.freeze({ min: '5.0.0', maxExclusive: '6.0.0', range: '>=5.0.0 <6.0.0' }),
+  dsh: Object.freeze({ min: '0.2.0', maxExclusive: '0.5.0-0', range: '>=0.2.0 <0.5.0-0' }),
+});
+
+function parseVersion(value) {
+  const raw = String(value == null ? '' : value).trim();
+  const m = /^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[-+](.+))?$/i.exec(raw);
+  if (!m) return null;
+  return { nums: [Number(m[1]), Number(m[2] || 0), Number(m[3] || 0)], pre: m[4] ? String(m[4]).split('.') : [] };
+}
+
+function comparePre(a, b) {
+  if (!a.length && !b.length) return 0;
+  if (!a.length) return 1;
+  if (!b.length) return -1;
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i += 1) {
+    const left = a[i];
+    const right = b[i];
+    if (left === undefined) return -1;
+    if (right === undefined) return 1;
+    const ln = /^\d+$/.test(left);
+    const rn = /^\d+$/.test(right);
+    if (ln && rn) {
+      const diff = Number(left) - Number(right);
+      if (diff !== 0) return diff < 0 ? -1 : 1;
+    } else if (left !== right) {
+      return left < right ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+export function compareVersion(a, b) {
+  const left = parseVersion(a);
+  const right = parseVersion(b);
+  if (!left || !right) return null;
+  for (let i = 0; i < 3; i += 1) {
+    if (left.nums[i] !== right.nums[i]) return left.nums[i] < right.nums[i] ? -1 : 1;
+  }
+  return comparePre(left.pre, right.pre);
+}
+
+export function hostCompat(targetId, version, acks) {
+  const range = TESTED_HOST_RANGES[targetId] || null;
+  const ver = String(version == null ? '' : version).trim();
+  if (!ver || ver === 'unknown') return { status: 'unknown', range: range ? range.range : null, ackAt: null };
+  const key = `${targetId}@${ver}`;
+  const ackMap = acks && typeof acks === 'object' ? acks : {};
+  const ackAt = Object.prototype.hasOwnProperty.call(ackMap, key) ? String(ackMap[key] || '') : null;
+  if (!range) return { status: ackAt ? 'acked' : 'unverified', range: null, ackAt };
+  const low = compareVersion(ver, range.min);
+  const high = compareVersion(ver, range.maxExclusive);
+  if (low === null || high === null) return { status: ackAt ? 'acked' : 'unverified', range: range.range, ackAt };
+  if (low >= 0 && high < 0) return { status: 'tested', range: range.range, ackAt };
+  return { status: ackAt ? 'acked' : 'unverified', range: range.range, ackAt };
+}
+
+function readAcks() {
+  const value = readSetting('hostAck');
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+export function ackHostVersion(spec) {
+  const raw = String(spec == null ? '' : spec).trim();
+  const m = /^([a-z0-9]+)@(.+)$/i.exec(raw);
+  if (!m) throw new Error('放行写法为 <目标>@<版本>，例如 wb@5.14.0');
+  const target = m[1].toLowerCase();
+  if (!TARGET_IDS.includes(target)) throw new Error(`目标只接受 ${TARGET_IDS.join(' / ')}`);
+  const version = m[2].trim();
+  if (!/^[0-9A-Za-z._+-]{1,40}$/.test(version)) throw new Error('版本号只接受字母数字与 . _ + -，最长 40 字符');
+  const acks = { ...readAcks() };
+  const key = `${target}@${version}`;
+  const at = new Date().toISOString();
+  acks[key] = at;
+  const written = writeSetting('hostAck', acks);
+  return { key, target, version, at, acks: written.settings.hostAck || {} };
+}
+
+export function resetHostAck() {
+  writeSetting('hostAck', null);
+  return { cleared: true, acks: {} };
+}
+
+export function hostAckList() {
+  return readAcks();
+}
 
 function localAppData() {
   return process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
@@ -190,19 +283,35 @@ function writeHistory(payload) {
 }
 
 export function hostVersionAll({ record = true } = {}) {
+  const acks = readAcks();
   const results = TARGET_IDS.map(id => {
-    try { return probeHostVersion(id); } catch (error) {
-      return { target: id, targetName: id, version: 'unknown', error: String(error && error.message ? error.message : error), tried: [] };
+    let probe;
+    try { probe = probeHostVersion(id); } catch (error) {
+      probe = { target: id, targetName: id, version: 'unknown', error: String(error && error.message ? error.message : error), tried: [] };
     }
+    const compat = hostCompat(id, probe.version, acks);
+    return { ...probe, compat };
   });
   const recorded = record ? recordHostVersions(results) : null;
   const stale = recorded ? recorded.stale : [];
+  const unverified = [];
+  const acked = [];
+  for (const item of results) {
+    const status = item.compat ? item.compat.status : 'unknown';
+    const target = String(item.target || '');
+    const version = String(item.version || 'unknown');
+    if (status === 'unverified') unverified.push({ target, version });
+    if (status === 'acked') acked.push({ target, version, at: item.compat.ackAt || null });
+  }
   return {
     schema: 'saw-host-version/1',
     at: new Date().toISOString(),
     targets: results,
     stale,
     unknown: results.filter(item => item.version === 'unknown').map(item => item.target),
+    tested: Object.fromEntries(Object.entries(TESTED_HOST_RANGES).map(([id, item]) => [id, item.range])),
+    unverified,
+    acked,
     file: HISTORY_FILE,
   };
 }
@@ -274,7 +383,16 @@ export function formatHostVersion(report) {
     const electronVersion = item.electron ? String(item.electron.version || '') : '';
     const reason = item.note || item.error || '读不到';
     const tail = item.version === 'unknown' ? `（${reason}）` : `  ← ${item.note}`;
-    lines.push(`  ${name} ${version}${build ? ` build ${build}` : ''}${tail}`);
+    const compatStatus = item.compat ? String(item.compat.status || '') : '';
+    const compatRange = item.compat && item.compat.range ? String(item.compat.range) : '';
+    const compatTag = compatStatus === 'tested'
+      ? `  [已核验 ${compatRange}]`
+      : compatStatus === 'acked'
+        ? `  [已显式放行${compatRange ? `，核验范围 ${compatRange}` : ''}]`
+        : compatStatus === 'unverified'
+          ? `  [未核验${compatRange ? `，核验范围 ${compatRange}` : ''}]`
+          : '';
+    lines.push(`  ${name} ${version}${build ? ` build ${build}` : ''}${tail}${compatTag}`);
     if (electronVersion) lines.push(`  ${''.padEnd(12)} electron ${electronVersion}（不作为宿主版本）`);
   }
   if (report.stale.length) {
@@ -283,5 +401,13 @@ export function formatHostVersion(report) {
     }
   }
   if (report.unknown.length) lines.push(`  未探测到版本：${report.unknown.join(' / ')}（该宿主可能没装，或安装路径不在候选里）`);
+  if (Array.isArray(report.unverified) && report.unverified.length) {
+    for (const item of report.unverified) {
+      lines.push(`  ? ${item.target}@${item.version} 不在已核验范围：确认可用后跑 --host-version --ack ${item.target}@${item.version} 显式放行。`);
+    }
+  }
+  if (Array.isArray(report.acked) && report.acked.length) {
+    for (const item of report.acked) lines.push(`  ~ ${item.target}@${item.version} 已显式放行（${item.at || '时间未知'}）`);
+  }
   return lines.join('\n');
 }

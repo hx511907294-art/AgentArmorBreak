@@ -11,6 +11,7 @@ import { STATE_DIR } from './config.mjs';
 import { TARGET_IDS, targetById } from './targets.mjs';
 import { passportState } from './injector.mjs';
 import { readSetting, writeSetting } from './settings.mjs';
+import { parseSinceWindow } from './timewindow.mjs';
 
 const ROOT = path.join(STATE_DIR, 'backups');
 const SNAPSHOT_RE = /^(.*)\.(\d{4}-\d{2}-\d{2}T[\d-]+Z)\.bak$/;
@@ -53,8 +54,17 @@ function recordHousekeeping(record) {
 
 
 
+
+
+function housekeepingBucket(item) {
+  if (item.action === 'dedupe') return 'dedupe';
+  const mode = String(item.mode || '').trim().toLowerCase();
+  return mode === 'quota' || mode === 'bytes' ? mode : 'count';
+}
+
 function summarizeHousekeeping(items) {
   const byAction = {};
+  const byMode = {};
   let deleted = 0;
   let freedBytes = 0;
   let failed = 0;
@@ -62,6 +72,8 @@ function summarizeHousekeeping(items) {
   for (const item of items) {
     const action = String(item.action || 'prune');
     byAction[action] = (byAction[action] || 0) + 1;
+    const bucket = housekeepingBucket(item);
+    byMode[bucket] = (byMode[bucket] || 0) + 1;
     deleted += Number(item.deleted) || 0;
     freedBytes += Number(item.freedBytes) || 0;
     failed += Number(item.failed) || 0;
@@ -71,6 +83,7 @@ function summarizeHousekeeping(items) {
   return {
     runs: items.length,
     byAction,
+    byMode,
     deleted,
     freedBytes,
     failed,
@@ -91,15 +104,40 @@ function summarizeHousekeeping(items) {
   };
 }
 
-export function housekeepingHistory(limit = 20) {
+const HK_MODES = ['all', 'quota', 'bytes', 'count', 'dedupe'];
+const HK_ACTIONS = ['all', 'prune', 'dedupe'];
+
+function normalizedHousekeepingFilter(opts = {}) {
+  const modeRaw = String(opts.mode ?? 'all').trim().toLowerCase();
+  if (!HK_MODES.includes(modeRaw)) throw new Error(`台账口径只接受 ${HK_MODES.join(' / ')}`);
+  const actionRaw = String(opts.action ?? 'all').trim().toLowerCase();
+  if (!HK_ACTIONS.includes(actionRaw)) throw new Error(`台账动作只接受 ${HK_ACTIONS.join(' / ')}`);
+  const since = parseSinceWindow(opts.since, '维护窗口');
+  return { mode: modeRaw, action: actionRaw, since };
+}
+
+export function housekeepingHistory(limit = 20, opts = {}) {
   const all = readHousekeeping();
+  const filter = normalizedHousekeepingFilter(opts);
+  const filtered = all.filter((item) => {
+    if (filter.mode !== 'all' && housekeepingBucket(item) !== filter.mode) return false;
+    if (filter.action !== 'all' && String(item.action || 'prune') !== filter.action) return false;
+    if (filter.since && (!item.at || new Date(item.at) < filter.since)) return false;
+    return true;
+  });
   const capped = Math.max(1, Math.min(Number(limit) || 20, HOUSEKEEPING_MAX));
   return {
     file: HOUSEKEEPING,
     max: HOUSEKEEPING_MAX,
-    count: all.length,
-    summary: summarizeHousekeeping(all),
-    items: all.slice(0, capped),
+    total: all.length,
+    count: filtered.length,
+    filters: {
+      since: filter.since ? filter.since.toISOString() : 'all',
+      mode: filter.mode,
+      action: filter.action,
+    },
+    summary: summarizeHousekeeping(filtered),
+    items: filtered.slice(0, capped),
   };
 }
 

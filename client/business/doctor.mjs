@@ -25,7 +25,7 @@ import { TARGET_IDS, targetById } from './targets.mjs';
 import { diagnoseAnchors } from './anchors.mjs';
 import { backupUsage } from './backups.mjs';
 import { scanTarget as scanStructTarget } from './structcheck.mjs';
-import { probeHostVersion, hostVersionHistory } from './hostversion.mjs';
+import { probeHostVersion, hostVersionHistory, hostCompat, hostAckList } from './hostversion.mjs';
 import { journalState } from './journal.mjs';
 import { disabledLayers } from './layers.mjs';
 import { compareDoctorBaseline } from './doctor-baseline.mjs';
@@ -409,13 +409,19 @@ function checkConflicts() {
 function checkHostVersion() {
   let history = [];
   try { history = hostVersionHistory(60).items || []; } catch { history = []; }
+  const acks = hostAckList();
   const rows = [];
   const bumped = [];
+  const unverified = [];
+  const acked = [];
   for (const id of ['wb', 'dsh']) {
     let probe;
     try { probe = probeHostVersion(id); } catch { continue; }
     if (!probe || probe.version === 'unknown') { rows.push(`${id}=读不到`); continue; }
     rows.push(`${id}=${probe.version}`);
+    const compat = hostCompat(id, probe.version, acks);
+    if (compat.status === 'unverified') unverified.push({ target: id, version: probe.version, range: compat.range });
+    if (compat.status === 'acked') acked.push({ target: id, version: probe.version, at: compat.ackAt });
     const prev = history.find(item => item.target === id && item.version && item.version !== 'unknown') || null;
     if (prev !== null) {
       const prevVersion = String(prev.version || '');
@@ -430,6 +436,23 @@ function checkHostVersion() {
       + '跑一次 --rearm --yes 补回（只补护照里记过的条目），再用 --host-version 看档案。',
       '--rearm --yes 补回受管条目（只补护照里记过的），再用 --host-version 看档案。',
     );
+  }
+  if (unverified.length) {
+    const first = unverified[0];
+    const firstTarget = String(first.target || '');
+    const firstVersion = String(first.version || '');
+    const listed = unverified.map(item => `${item.target}@${item.version}${item.range ? `（核验范围 ${item.range}）` : ''}`).join('，');
+    return finding(
+      'warn',
+      `宿主版本未核验：${unverified.map(item => `${item.target}@${item.version}`).join('，')}`,
+      `${listed}。不在已核验号段里不等于不能用，但行为没有验证过：确认可用后显式放行并留痕，`
+      + `未确认前建议先用 --struct-check 与 --acceptance 在隔离环境验一遍。`,
+      `--host-version --ack ${firstTarget}@${firstVersion} 显式放行该版本。`,
+    );
+  }
+  if (acked.length) {
+    const listed = acked.map(item => `${item.target}@${item.version}${item.at ? `（放行于 ${item.at}）` : ''}`).join('，');
+    return finding('info', '宿主版本已显式放行', `${rows.join('，')}；${listed} 不在已核验号段，已由用户显式放行。`);
   }
   return finding('info', '宿主版本未变', rows.join('，') || '未探测到宿主');
 }

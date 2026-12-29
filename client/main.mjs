@@ -25,7 +25,8 @@ import { targetById, TARGET_IDS } from './business/targets.mjs';
 import { formatPathScan, formatScan as formatStructScan, recordStructCheck, scanPath as scanStructPath, scanPathTree as scanStructTree, formatTreeScan, scanTarget as scanStructTarget } from './business/structcheck.mjs';
 import { coverageMatrix, coverageMatrixAll } from './business/matrix.mjs';
 import { clearProbe, createProbe, probeHistory, probeState, verifyProbe } from './business/probe.mjs';
-import { hostVersionAll, probeHostVersion, recordHostVersions, formatHostVersion } from './business/hostversion.mjs';
+import { hostVersionAll, probeHostVersion, recordHostVersions, formatHostVersion, ackHostVersion, resetHostAck, hostCompat, hostAckList } from './business/hostversion.mjs';
+import { runSmoke } from './business/smoke.mjs';
 import { recoverJournal, formatRecovery } from './business/journal.mjs';
 import { layerToggleState, resetLayers, setLayerEnabled } from './business/layers.mjs';
 import { anchorPinState, reanchor } from './business/anchors.mjs';
@@ -308,6 +309,7 @@ function exportHousekeeping(history, opts) {
     product: 'AgentArmorBreak',
     version: VERSION,
     capturedAt: new Date().toISOString(),
+    filters: history.filters || null,
     count: rows.length,
     summary: history.summary || null,
     entries: rows,
@@ -1444,6 +1446,17 @@ if (isEntry) {
     const ti = argv.indexOf('--target');
     const targetArg = ti >= 0 ? String(argv[ti + 1] || 'all') : 'all';
     try {
+      const ai = argv.indexOf('--ack');
+      if (ai >= 0) {
+        const result = ackHostVersion(argv[ai + 1]);
+        console.log(JSON.stringify({ schema: 'saw-host-version/1', action: 'ack', ...result }, null, 2));
+        process.exit(0);
+      }
+      if (argv.includes('--ack-reset')) {
+        const result = resetHostAck();
+        console.log(JSON.stringify({ schema: 'saw-host-version/1', action: 'ack-reset', ...result }, null, 2));
+        process.exit(0);
+      }
       if (targetArg === 'all') {
         const report = hostVersionAll();
         if (argv.includes('--json')) console.log(JSON.stringify(report, null, 2));
@@ -1452,11 +1465,13 @@ if (isEntry) {
       }
       const probe = probeHostVersion(targetById(targetArg).id);
       const recorded = recordHostVersions([probe]);
+      const compat = hostCompat(probe.target, probe.version, hostAckList());
+      const withCompat = { ...probe, compat };
       if (argv.includes('--json')) {
-        console.log(JSON.stringify({ schema: 'saw-host-version/1', at: new Date().toISOString(), ...probe, stale: recorded.stale }, null, 2));
+        console.log(JSON.stringify({ schema: 'saw-host-version/1', at: new Date().toISOString(), ...withCompat, stale: recorded.stale }, null, 2));
       } else {
         console.log(formatHostVersion({
-          targets: [probe],
+          targets: [withCompat],
           stale: recorded.stale,
           unknown: probe.version === 'unknown' ? [probe.target] : [],
         }));
@@ -1720,12 +1735,40 @@ if (isEntry) {
       console.error(`宿主配置检查失败：${err?.message || err}`);
       process.exit(3);
     }
+  } else if (argv.includes('--smoke')) {
+    
+    try {
+      const report = runSmoke();
+      if (argv.includes('--json')) {
+        console.log(JSON.stringify(report, null, 2));
+      } else {
+        const lines = [`验活卡：${report.passed}/${report.total} 步通过（v${report.version}，只读，不落盘）`];
+        for (const step of report.steps) {
+          lines.push(`  ${step.ok ? '✓' : '✗'} ${step.title}：${step.detail}`);
+        }
+        console.log(lines.join('\n'));
+      }
+      process.exit(report.ok ? 0 : 2);
+    } catch (err) {
+      console.error(`验活卡执行失败：${err?.message || err}`);
+      process.exit(3);
+    }
   } else if (argv[0] === '--housekeeping') {
     
     
     try {
       const li = argv.indexOf('--limit');
-      const history = housekeepingHistory(li >= 0 ? Number(argv[li + 1]) : 20);
+      const si = argv.indexOf('--since');
+      const mi = argv.indexOf('--mode');
+      const ai = argv.indexOf('--action');
+      const filter = {};
+      if (si >= 0) {
+        if (!argv[si + 1] || argv[si + 1].startsWith('--')) throw new Error('维护窗口需要给出时间，例如 24h / 7d');
+        filter.since = argv[si + 1];
+      }
+      if (mi >= 0) filter.mode = argv[mi + 1];
+      if (ai >= 0) filter.action = argv[ai + 1];
+      const history = housekeepingHistory(li >= 0 ? Number(argv[li + 1]) : 20, filter);
       const oi = argv.indexOf('--out');
       let out = null;
       if (argv.includes('--format') && oi < 0) throw new Error('维护台账导出格式需要配合 --out <文件>');
@@ -1735,7 +1778,7 @@ if (isEntry) {
         out = exportHousekeeping(history, { path: argv[oi + 1], format: fi >= 0 ? argv[fi + 1] : 'json' });
       }
       const base = argv.includes('--summary')
-        ? { summary: history.summary, count: history.count, file: history.file }
+        ? { summary: history.summary, count: history.count, total: history.total, filters: history.filters, file: history.file }
         : history;
       console.log(JSON.stringify(out ? { ...base, exported: out } : base, null, 2));
       process.exit(0);

@@ -40,16 +40,16 @@ Zero third-party runtime dependencies, single-file exe, double-click to run,
 
 | Item | Value |
 |---|---|
-| File | [`AgentArmorBreak-v1.45.5.exe`](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.45.5/AgentArmorBreak-v1.45.5.exe) |
-| Size | 103,272,608 bytes (98.5 MB) |
-| SHA-256 | `64f3247f4e2fedc7911c0a0d84a09b672e5fa749b888e8c7df39f759b8df3b55` |
+| File | [`AgentArmorBreak-v1.45.6.exe`](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.45.6/AgentArmorBreak-v1.45.6.exe) |
+| Size | 96,411,296 bytes (91.9 MB) |
+| SHA-256 | `c8de91955bae24dcf1ef78072900e5fb35967a510dc8c0ebcb4e15946dfa0b43` |
 | OS | Windows 10 / 11, x64 |
 | Requirements | No Node.js install, no `npm install` |
 
 All versions: [Releases](https://github.com/superarmor998/AgentArmorBreak/releases).
-Verify with `certutil -hashfile AgentArmorBreak-v1.45.5.exe SHA256`.
+Verify with `certutil -hashfile AgentArmorBreak-v1.45.6.exe SHA256`.
 
-📖 **Illustrated user guide V1.0 (Simplified Chinese PDF)**: [Download the PDF](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.45.5/AgentArmorBreak-v1.45.5-Manual-zh-CN.pdf) — 38 pages, 15 UI figures; covers startup and terms confirmation, the navigator, Agent consoles, advanced maintenance, the toolbox, workflows, FAQ and a CLI appendix.
+📖 **Illustrated user guide V1.0 (Simplified Chinese PDF)**: [Download the PDF](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.45.6/AgentArmorBreak-v1.45.6-Manual-zh-CN.pdf) — 38 pages, 15 UI figures; covers startup and terms confirmation, the navigator, Agent consoles, advanced maintenance, the toolbox, workflows, FAQ and a CLI appendix.
 
 ## 📑 Contents
 
@@ -238,6 +238,9 @@ Use it **only against targets you own or are authorized to operate on**.
 | 🧪 **Structure check** | `--struct-check [--target all\|wb\|…] [--json]` or `--struct-check <file…>` reads every carrier back in its own format: JSON parses, YAML has no tabs or unbalanced brackets, TOML headers close, frontmatter closes, all three managed marker families appear exactly once; single-file mode checks rules you edited by hand and an `AGENTS.md` you copied in, and a directory argument recurses over structured carriers (200 files max, node_modules/.git skipped); each run leaves a record (verdict plus issue codes, never the body) visible in `--audit --source struct` |
 | 🧾 **Write journal** | Before touching a file the tool records the hash it is about to write and clears it once the post-write check passes; if the process dies mid-batch, `--recover` restores those files from their pre-write snapshots (dry run by default) and marks entries without a snapshot as `unresolved` instead of pretending the batch finished |
 | 🧭 **Host version log** | `--host-version [--target id] [--json]` reads the real host version only: WorkBuddy's launch record (with build), DSH's packaged `package.json`; the Electron version is reported separately and never used for compatibility. Unknown reads come back as `unknown` plus a reason. Every probe is archived (60 entries), and doctor warns when the host version changed after the last injection |
+| 🧾 **Ledger window and mode** | `--housekeeping [--since 24h\|7d\|ISO] [--mode quota\|bytes\|count\|dedupe] [--action prune\|dedupe]` filters before summarizing: `summary.byMode` counts runs per cleanup mode, `total` and `count` separate the whole log from the matched subset; exports and `/api/housekeeping/history?since=&mode=&action=` share the same filter, and the console adds a per-mode line |
+| ✅ **Smoke card** | `--smoke [--json]` (or `/api/smoke`, console button) runs three read-only steps on fixed samples: structure verdict (balanced block passes, unclosed block rejected), defense scan (rule ids + placeholder secret detection without touching the ledger), audit/ledger/recovery-point read; host files are never touched, 3/3 means the install is alive |
+| 🏷️ **Host version ack** | Host versions carry tested ranges (wb `>=5.0.0 <6.0.0`, dsh `>=0.2.0 <0.5.0-0`): inside is `tested`, outside is `unverified` and flagged by doctor; after confirming, `--host-version --ack <target>@<version>` records an explicit ack with a timestamp (`--ack-reset` clears, `POST /api/host-version` matches), never auto-waived |
 | 💾 **Backup quota** | `--backup-usage` reports total, quota (256 MB by default, `SAW_BACKUP_QUOTA_MB`, 0 disables) and the five largest items; `--prune [--keep N] [--bytes N] [--yes]` keeps generations first, then drops the oldest candidates until the byte target is met, always leaving one generation per file; dry run by default |
 | 🧽 **Residue cleanup** | Exact-match scan for interrupted temp files, orphan baselines and empty tool directories; dry-run by default, per-file delete only after confirmation |
 | 🕵️ **Layer evidence** | Compares file mtime, process start time, newest session creation time and the session header content to answer "restart, new session, or wrong account?" |
