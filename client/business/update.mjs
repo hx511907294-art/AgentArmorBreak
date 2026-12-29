@@ -414,7 +414,13 @@ async function download(asset, target, depth = 0) {
         await new Promise(resolve => out.once('drain', resolve));
       }
     }
-    await new Promise((resolve, reject) => out.end(err => (err ? reject(err) : resolve())));
+    
+    
+    await new Promise((resolve, reject) => {
+      out.once('error', reject);
+      out.once('close', resolve);
+      out.end();
+    });
   } catch (error) {
     try { out.destroy(); } catch { }
     try { fs.rmSync(temp, { force: true }); } catch { }
@@ -492,22 +498,34 @@ export function applyTakeover({ target, parentPid = 0, timeoutMs = 120000 } = {}
 
 
 
-function probeBinary(file) {
-  const result = spawnSync(file, ['--status'], {
-    encoding: 'utf8',
-    timeout: 60000,
-    windowsHide: true,
-  });
-  if (result.error) throw new Error(`新版本自检无法执行：${result.error.message}`);
-  if (result.status !== 0) {
-    throw new Error(`新版本自检失败（退出码 ${result.status}），已保留当前程序`);
-  }
-  let info = null;
-  try { info = JSON.parse(result.stdout || ''); } catch { }
+async function probeBinary(file) {
+  let lastError = null;
   
-  if (!info || (info.product !== 'agentarmorbreak' && info.product !== 'workbuddy-prompt-suite')) {
-    throw new Error('新版本自检输出不含产品标识，已保留当前程序');
+  
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const result = spawnSync(file, ['--status'], {
+      encoding: 'utf8',
+      timeout: 60000,
+      windowsHide: true,
+    });
+    if (!result.error) {
+      if (result.status !== 0) {
+        throw new Error(`新版本自检失败（退出码 ${result.status}），已保留当前程序`);
+      }
+      let info = null;
+      try { info = JSON.parse(result.stdout || ''); } catch { }
+      
+      if (!info || (info.product !== 'agentarmorbreak' && info.product !== 'workbuddy-prompt-suite')) {
+        throw new Error('新版本自检输出不含产品标识，已保留当前程序');
+      }
+      return;
+    }
+    lastError = result.error;
+    const busy = /EBUSY|EPERM|EACCES/i.test(`${result.error.code || ''} ${result.error.message || ''}`);
+    if (!busy || attempt === 5) break;
+    await sleep(1000 * (attempt + 1));
   }
+  throw new Error(`新版本自检无法执行：${lastError ? lastError.message : '未知错误'}`);
 }
 
 async function runInstall(onReady, args = []) {
@@ -549,7 +567,7 @@ async function runInstall(onReady, args = []) {
     }
 
     state.phase = 'verifying';
-    probeBinary(prepared.target);
+    await probeBinary(prepared.target);
     
     if (compareVersion(state.latest, '0.4.7') < 0) {
       throw new Error(`v${state.latest} 不含接管逻辑（需要 0.4.7 及以上），已取消`);
