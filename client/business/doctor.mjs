@@ -98,6 +98,49 @@ function checkWritePersists() {
 }
 
 
+
+
+function checkTargetWritable() {
+  const rows = [];
+  const targets = [];
+  for (const id of TARGET_IDS) {
+    let target;
+    try { target = targetById(id); } catch { continue; }
+    let sample = null;
+    for (const layer of target.layers) {
+      for (const rel of layer.files) {
+        let abs;
+        try { abs = resolveTargetFile(id, layer.root, rel); } catch { continue; }
+        if (!fs.existsSync(abs)) continue;
+        sample = { rel, abs };
+        break;
+      }
+      if (sample) break;
+    }
+    if (!sample) continue;
+    let fd;
+    try {
+      fd = fs.openSync(sample.abs, 'r+');
+      rows.push({ target: id, rel: sample.rel, status: 'ok' });
+    } catch (err) {
+      const code = err?.code || 'error';
+      const status = code === 'EACCES' || code === 'EPERM' ? 'readonly-or-acl' : 'busy';
+      rows.push({ target: id, rel: sample.rel, status, code });
+    } finally {
+      if (fd !== undefined) { try { fs.closeSync(fd); } catch { } }
+    }
+    targets.push(target.id);
+  }
+  const bad = rows.filter(r => r.status !== 'ok');
+  if (!rows.length) return finding('info', '目标文件可写预检：未发现已存在文件', '首次注入前目标目录为空属正常。');
+  if (bad.length) {
+    const detail = bad.map(r => `${r.target}/${r.rel}=${r.status}${r.code ? `(${r.code})` : ''}`).join('，');
+    return finding('warn', `目标文件可写预检：${bad.length} 个现有文件写不动`, `${detail}。先解锁文件占用或修复只读属性，再执行注入。`, '关闭占用该文件的客户端进程，或去掉文件只读属性后重新注入。');
+  }
+  return finding('info', '目标文件可写预检通过', `${rows.length} 个目标的现有文件均可 r+ 打开`);
+}
+
+
 function checkTokenPerm() {
   const file = files.consoleToken();
   let st;
@@ -595,6 +638,7 @@ export async function runDoctor() {
   try {
     push('state-writable', checkStateWritable());
     push('state-persist', checkWritePersists());
+    push('target-writable', checkTargetWritable());
     push('token-perm', checkTokenPerm());
     push('manifest', checkManifest());
     push('fingerprint', checkFingerprint(fp));
