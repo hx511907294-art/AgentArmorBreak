@@ -50,6 +50,7 @@ import {
 import { acceptanceHistory, runAcceptance } from './business/acceptance.mjs';
 import { budgetAll, budgetReport, fitContent } from './business/budget.mjs';
 import { hostStatus, hostStatusAll } from './business/hoststatus.mjs';
+import { inspectSessions } from './business/session-verdict.mjs';
 import { createSnapshot, listSnapshots, rollbackSnapshot, verifyHistory, verifySnapshot, verifySnapshots } from './business/snapshots.mjs';
 import {
   MODES, addGatewayRoute, applyGatewayRequest, applyGatewayResponse, clearGatewayEvents, clearGatewayRoutes,
@@ -728,6 +729,25 @@ if (isEntry) {
       process.exit(result.exitCode ?? 0);
     } catch (err) {
       console.error(`宿主状态读取失败：${err?.message || err}`);
+      process.exit(3);
+    }
+  } else if (argv[0] === '--session-verdict') {
+    
+    try {
+      const wi = argv.indexOf('--workspace');
+      const ni = argv.indexOf('--n');
+      const fi = argv.indexOf('--file');
+      const ti = argv.indexOf('--target');
+      const result = inspectSessions({
+        target: ti >= 0 ? argv[ti + 1] : 'wb',
+        workspace: wi >= 0 ? argv[wi + 1] : '*',
+        n: ni >= 0 ? argv[ni + 1] : undefined,
+        file: fi >= 0 ? argv[fi + 1] : undefined,
+      });
+      console.log(JSON.stringify(result, null, 2));
+      process.exit(result.exitCode);
+    } catch (err) {
+      console.error(`会话判定失败：${err?.message || err}`);
       process.exit(3);
     }
   } else if (argv[0] === '--snapshot') {
