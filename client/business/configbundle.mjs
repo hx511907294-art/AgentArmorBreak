@@ -24,6 +24,7 @@ import { gatewayStateSnapshot, gatewayRestore, normalizeGatewaySection } from '.
 import { identityStateSnapshot, identityRestore, WASH_MODES } from './identity.mjs';
 import { priorityStateSnapshot, priorityRestore } from './priority.mjs';
 import { TARGET_IDS, targetById } from './targets.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const SCHEMA = 'saw-config-bundle/1';
 const CONFIG_HISTORY_MAX = 30;
@@ -429,11 +430,18 @@ function buildDiff(current, sections) {
 }
 
 
-function applySections(sections) {
+
+
+
+export function applySections(sections, opts = {}) {
   const results = [];
+  const failIf = (section, error) => {
+    const hit = typeof opts.inject === 'function' ? opts.inject(section) : false;
+    if (hit) throw new Error(String(error || `injected failure: ${section}`));
+  };
   if (sections.defense) {
     const d = sections.defense;
-    try { setDefensePolicy(d.policy); results.push({ section: 'defense', key: 'policy', ok: true }); }
+    try { failIf('defense', 'injected defense failure'); setDefensePolicy(d.policy); results.push({ section: 'defense', key: 'policy', ok: true }); }
     catch (error) { results.push({ section: 'defense', key: 'policy', ok: false, error: String(error?.message || error) }); }
     try {
       for (const id of Object.keys(defenseConfig().ruleActions)) {
@@ -447,40 +455,42 @@ function applySections(sections) {
   }
   if (sections.recoveryPolicy) {
     try {
+      failIf('recoveryPolicy', 'injected recoveryPolicy failure');
       recoveryArchivePolicySet({ keepBatches: sections.recoveryPolicy.keepBatches, maxBytes: sections.recoveryPolicy.maxBytes });
       results.push({ section: 'recoveryPolicy', key: 'keep/maxBytes', ok: true });
     } catch (error) { results.push({ section: 'recoveryPolicy', key: 'keep/maxBytes', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.secretDeep) {
-    try { setSecretDeepDefault(sections.secretDeep.deepDefault); results.push({ section: 'secretDeep', key: 'deepDefault', ok: true }); }
+    try { failIf('secretDeep', 'injected secretDeep failure'); setSecretDeepDefault(sections.secretDeep.deepDefault); results.push({ section: 'secretDeep', key: 'deepDefault', ok: true }); }
     catch (error) { results.push({ section: 'secretDeep', key: 'deepDefault', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.scopes) {
-    try { scopesRestore(sections.scopes); results.push({ section: 'scopes', key: 'active+presets', ok: true }); }
+    try { failIf('scopes', 'injected scopes failure'); scopesRestore(sections.scopes); results.push({ section: 'scopes', key: 'active+presets', ok: true }); }
     catch (error) { results.push({ section: 'scopes', key: 'active+presets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.anchorPins) {
-    try { pinsRestore(sections.anchorPins); results.push({ section: 'anchorPins', key: 'targets', ok: true }); }
+    try { failIf('anchorPins', 'injected anchorPins failure'); pinsRestore(sections.anchorPins); results.push({ section: 'anchorPins', key: 'targets', ok: true }); }
     catch (error) { results.push({ section: 'anchorPins', key: 'targets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.layers) {
-    try { layersRestore(sections.layers); results.push({ section: 'layers', key: 'targets', ok: true }); }
+    try { failIf('layers', 'injected layers failure'); layersRestore(sections.layers); results.push({ section: 'layers', key: 'targets', ok: true }); }
     catch (error) { results.push({ section: 'layers', key: 'targets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.pause) {
-    try { pausesRestore(sections.pause); results.push({ section: 'pause', key: 'targets', ok: true }); }
+    try { failIf('pause', 'injected pause failure'); pausesRestore(sections.pause); results.push({ section: 'pause', key: 'targets', ok: true }); }
     catch (error) { results.push({ section: 'pause', key: 'targets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.boost) {
-    try { boostRestore(sections.boost); results.push({ section: 'boost', key: 'targets', ok: true }); }
+    try { failIf('boost', 'injected boost failure'); boostRestore(sections.boost); results.push({ section: 'boost', key: 'targets', ok: true }); }
     catch (error) { results.push({ section: 'boost', key: 'targets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.mirror) {
-    try { mirrorRestore(sections.mirror); results.push({ section: 'mirror', key: 'targets', ok: true }); }
+    try { failIf('mirror', 'injected mirror failure'); mirrorRestore(sections.mirror); results.push({ section: 'mirror', key: 'targets', ok: true }); }
     catch (error) { results.push({ section: 'mirror', key: 'targets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.accounts) {
     try {
+      failIf('accounts', 'injected accounts failure');
       const restored = accountsRestore(sections.accounts);
       results.push({ section: 'accounts', key: 'wb.exclude', ok: true, dropped: restored.dropped });
     } catch (error) {
@@ -488,15 +498,15 @@ function applySections(sections) {
     }
   }
   if (sections.gateway) {
-    try { gatewayRestore(sections.gateway); results.push({ section: 'gateway', key: 'mode+persona+routing+response', ok: true }); }
+    try { failIf('gateway', 'injected gateway failure'); gatewayRestore(sections.gateway); results.push({ section: 'gateway', key: 'mode+persona+routing+response', ok: true }); }
     catch (error) { results.push({ section: 'gateway', key: 'mode+persona+routing+response', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.identity) {
-    try { identityRestore(sections.identity); results.push({ section: 'identity', key: 'targets', ok: true }); }
+    try { failIf('identity', 'injected identity failure'); identityRestore(sections.identity); results.push({ section: 'identity', key: 'targets', ok: true }); }
     catch (error) { results.push({ section: 'identity', key: 'targets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.priority) {
-    try { priorityRestore(sections.priority); results.push({ section: 'priority', key: 'overrides', ok: true }); }
+    try { failIf('priority', 'injected priority failure'); priorityRestore(sections.priority); results.push({ section: 'priority', key: 'overrides', ok: true }); }
     catch (error) { results.push({ section: 'priority', key: 'overrides', ok: false, error: String(error?.message || error) }); }
   }
   return results;
@@ -553,8 +563,53 @@ export function configImport(input, opts = {}) {
       hint: diff.length ? `将应用 ${diff.length} 处变更（--yes 实写）` : '与当前配置一致，无需变更',
     };
   }
-  const applied = applySections(sections);
-  const ok = applied.every(item => item.ok);
+  
+  
+  
+  const inject = typeof opts.inject === 'function' ? opts.inject : null;
+  const transaction = withMaintenanceLock('config-import', () => {
+    const before = currentSections();
+    const applied = applySections(sections, { inject });
+    const failed = applied.filter(item => !item.ok);
+    let rollback = null;
+    let verified = null;
+    let residual = [];
+    let after;
+    if (failed.length) {
+      
+      const rollbackResults = applySections({ ...before }, typeof opts.rollbackInject === 'function' ? { inject: opts.rollbackInject } : {});
+      rollback = {
+        attempted: true,
+        ok: rollbackResults.every(item => item.ok),
+        failed: rollbackResults.filter(item => !item.ok).map(item => ({
+          section: item.section,
+          key: item.key,
+          error: item.error || '未知错误',
+        })),
+        results: rollbackResults,
+      };
+      after = currentSections();
+      residual = SECTION_KEYS.filter(key => stable(after[key]) !== stable(before[key])).map(key => ({
+        section: key,
+        want: before[key],
+        got: after[key],
+      }));
+      verified = { ok: rollback.ok && residual.length === 0, checked: SECTION_KEYS.length, residual: residual.map(item => item.section) };
+    } else {
+      
+      after = currentSections();
+      verified = { ok: true, checked: SECTION_KEYS.length, mismatched: [] };
+      for (const key of SECTION_KEYS) {
+        if (sections[key] && stable(after[key]) !== stable(sections[key])) {
+          verified.ok = false;
+          verified.mismatched.push(key);
+        }
+      }
+    }
+    return { before, applied, failed, rollback, verified, residual, after };
+  });
+  const { applied, failed, rollback, verified, residual } = transaction;
+  const ok = failed.length === 0 && verified.ok;
   
   
   recordConfigHistory({
@@ -563,8 +618,16 @@ export function configImport(input, opts = {}) {
     selected,
     diffCount: diff.length,
     appliedCount: applied.filter(item => item.ok).length,
-    failedCount: applied.filter(item => !item.ok).length,
+    failedCount: failed.length,
     ok,
+    rollback: rollback
+      ? { attempted: true, ok: rollback.ok, failedSections: rollback.failed.map(item => `${item.section}/${item.key}`) }
+      : null,
+    verified: {
+      ok: verified.ok,
+      checked: verified.checked,
+      residual: residual.map(item => item.section),
+    },
     capturedAt: raw.capturedAt || null,
   });
   return {
@@ -575,6 +638,9 @@ export function configImport(input, opts = {}) {
     applied,
     diff,
     ok,
+    verified,
+    rollback,
+    residual,
     exitCode: ok ? 0 : 2,
   };
 }
