@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 
 import { targetById } from './targets.mjs';
 import { getInjectionStatus, passportState } from './injector.mjs';
+import { inspectSessionFile } from './session-verdict.mjs';
 
 const CACHE_MS = 20000;
 const PROCESS_TTL_MS = 60000;
@@ -274,6 +275,9 @@ export function injectionEvidence(targetId = 'wb') {
   const content = (verdict === 'ready' || verdict === 'new-session-required')
     ? sessionContent(session.newestFile, target.canary)
     : { available: false, reason: '前置层未通过，跳过内容核对', hit: false, hash: null, scanned: 0 };
+  const sessionOutcome = target.id === 'wb' && session.newestFile
+    ? inspectSessionFile(session.newestFile)
+    : { verdict: 'UNKNOWN', reason: '没有可分析的 WorkBuddy 会话文件' };
   if (verdict === 'ready' && content.available && !content.hit) {
     verdict = 'content-missing';
   }
@@ -327,6 +331,7 @@ export function injectionEvidence(targetId = 'wb') {
       ...session,
       afterInjection: sessionAfter,
       content,
+      outcome: sessionOutcome,
     },
     notes,
   };
