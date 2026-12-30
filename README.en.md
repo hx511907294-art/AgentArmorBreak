@@ -40,16 +40,16 @@ Zero third-party runtime dependencies, single-file exe, double-click to run,
 
 | Item | Value |
 |---|---|
-| File | [`AgentArmorBreak-v1.45.8.exe`](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.45.8/AgentArmorBreak-v1.45.8.exe) |
-| Size | 103,573,664 bytes (98.8 MB) |
-| SHA-256 | `07ac20b648f5ed1022ece6bb635543dbc4ef3103f5344390402443a2849a9c6b` |
+| File | [`AgentArmorBreak-v1.45.9.exe`](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.45.9/AgentArmorBreak-v1.45.9.exe) |
+| Size | 103,541,152 bytes (98.7 MB) |
+| SHA-256 | `a89d581bc36e67a9f9737b74ab43739b5b47a33196e45804cbbf99d90550e220` |
 | OS | Windows 10 / 11, x64 |
 | Requirements | No Node.js install, no `npm install` |
 
 All versions: [Releases](https://github.com/superarmor998/AgentArmorBreak/releases).
-Verify with `certutil -hashfile AgentArmorBreak-v1.45.8.exe SHA256`.
+Verify with `certutil -hashfile AgentArmorBreak-v1.45.9.exe SHA256`.
 
-📖 **Illustrated user guide V1.0 (Simplified Chinese PDF)**: [Download the PDF](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.45.8/AgentArmorBreak-v1.45.8-Manual-zh-CN.pdf) — 38 pages, 15 UI figures; covers startup and terms confirmation, the navigator, Agent consoles, advanced maintenance, the toolbox, workflows, FAQ and a CLI appendix.
+📖 **Illustrated user guide V1.0 (Simplified Chinese PDF)**: [Download the PDF](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.45.9/AgentArmorBreak-v1.45.9-Manual-zh-CN.pdf) — 38 pages, 15 UI figures; covers startup and terms confirmation, the navigator, Agent consoles, advanced maintenance, the toolbox, workflows, FAQ and a CLI appendix.
 
 ## 📑 Contents
 
@@ -141,7 +141,7 @@ scroll the text to the bottom. Until you confirm, every business action is unava
 
 The **navigation home** lists every installed agent tool (WorkBuddy, DeepSeek Harness and others) as a card with install state, injected layers and data directory. Click **Enter console** to open that agent's own console; undetected targets sit under a collapsible section, and **Inject all installed agents** at the top writes to each installed client in turn. Below the cards, **Local tools & diagnostics** (version/update, toolbox, logs, reply scoring, environment doctor) is shared across agents.
 
-The top bar places a **Free API** button next to **Advanced**; it opens <https://toutiao.tang12.cn> in a new tab.
+The top bar places a **Free API** button next to **Advanced**; it opens <https://2016data.top> in a new tab.
 
 The console only serves the current agent: its header shows the name, write state and data directory, target tabs switch agents, and **Back to navigation** returns to the home page. Overview, write config, protection and self-check are all scoped to the current target; the DSH console checks `AGENTS.md` plus the persona/section layers under `wbps/`, and WorkBuddy-only process controls are disabled there.
 
