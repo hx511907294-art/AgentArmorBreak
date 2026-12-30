@@ -34,14 +34,14 @@
 
 | 项 | 值 |
 |---|---|
-| 文件 | [`AgentArmorBreak-v1.45.7.exe`](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.45.7/AgentArmorBreak-v1.45.7.exe) |
-| 体积 | 96,437,920 字节（92.0 MB） |
-| SHA-256 | `9ebc72cf8a5ca92f65c2c817558f6e77ddaa2241dfbf833b2859cccebb20facb` |
+| 文件 | [`AgentArmorBreak-v1.45.8.exe`](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.45.8/AgentArmorBreak-v1.45.8.exe) |
+| 体积 | 103,573,664 字节（98.8 MB） |
+| SHA-256 | `07ac20b648f5ed1022ece6bb635543dbc4ef3103f5344390402443a2849a9c6b` |
 | 系统 | Windows 10 / 11，x64 |
 | 依赖 | 无需安装 Node.js，无需 `npm install` |
 
 全部版本见 [Releases](https://github.com/superarmor998/AgentArmorBreak/releases)。
-校验：`certutil -hashfile AgentArmorBreak-v1.45.7.exe SHA256`。
+校验：`certutil -hashfile AgentArmorBreak-v1.45.8.exe SHA256`。
 
 📖 **图文操作说明 V1.0（简体中文 PDF）**：[下载 PDF 阅读版](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.45.7/AgentArmorBreak-v1.45.7-Manual-zh-CN.pdf) — 38 页、15 张界面图，覆盖启动与条款确认、导航首页、Agent 控制台、高级维护中心、作业工具箱、典型场景、FAQ 与命令行附录。
 

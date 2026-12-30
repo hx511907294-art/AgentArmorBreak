@@ -649,9 +649,28 @@ export function injectLayer(layer = 'all', content, opts = {}) {
 export function restoreLayer(layer = 'all', opts = {}) {
   const target = targetById(opts.target || 'wb');
   const dryRun = Boolean(opts.dryRun);
+  const plan = buildRestorePlan(layer, opts);
   
   if (!dryRun) assertProcessGate(target.id, { requireClosed: opts.requireClosed });
-  const passport = readPassport(target.id);
+  const passport = plan.passport;
+  if (!dryRun && plan.preflight.blockers.length) {
+    return {
+      success: false,
+      target: target.id,
+      dryRun,
+      preflight: plan.preflight,
+      restored: [],
+      stripped: [],
+      removed: [],
+      missing: plan.preflight.blockers.filter(item => item.code === 'baseline-missing').map(item => item.rel),
+      dirty: [],
+      unreadable: [],
+      failed: [],
+      rolledBack: false,
+      systemTier: null,
+      passport: passportFile(target.id),
+    };
+  }
   const restored = [];
   const missing = [];
   const stripped = [];
@@ -660,24 +679,20 @@ export function restoreLayer(layer = 'all', opts = {}) {
   const dirtyRestored = [];
   const unreadable = [];
   const failed = [];
-
-  const ids = layer === 'all' ? target.layers.map(item => item.id) : [layer];
-
-  const work = [];
-  
-  
-  
-  
-  const undoDir = path.join(BACKUP_DIR, target.id, 'undo', stamp());
+  const work = plan.work;
   const undo = [];
+  
+  
+  
+  
   const captureUndo = (file) => {
     let existed = false;
     try { existed = fs.existsSync(file); } catch { existed = false; }
     if (!existed) return;
     let snapshot = null;
     try {
-      fs.mkdirSync(undoDir, { recursive: true });
-      snapshot = path.join(undoDir, `${undo.length.toString(16).padStart(4, '0')}-${path.basename(file)}.undo`);
+      fs.mkdirSync(plan.preflight.undoDir, { recursive: true });
+      snapshot = path.join(plan.preflight.undoDir, `${undo.length.toString(16).padStart(4, '0')}-${path.basename(file)}.undo`);
       fs.copyFileSync(file, snapshot);
     } catch { snapshot = null; }
     undo.push({ file, snapshot });
@@ -693,32 +708,29 @@ export function restoreLayer(layer = 'all', opts = {}) {
     rolledBack = true;
   };
   let rolledBack = false;
-  const seen = new Set();
-  for (const id of ids) {
-    const meta = layerById(target, id);
-    if (!meta) throw new Error(`未知注入层：${layer}`);
-    for (const rel of meta.files) {
-      const relFull = fullRel(target, meta.root, rel);
-      seen.add(relFull);
-      work.push({
-        relFull,
-        file: resolveFile(target, meta.root, rel),
-        canary: meta.canary || target.canary,
-      });
+
+  if (dryRun) {
+    for (const item of work) {
+      const action = plannedRestoreAction(target, item);
+      if (item.extra && item.entry?.existed && !item.entry.baseline) continue;
+      restored.push({ rel: item.relFull, action, file: item.file });
     }
-  }
-  
-  
-  if (layer === 'all') {
-    const homeBase = `${path.resolve(target.home())}${path.sep}`;
-    for (const [relFull, entry] of Object.entries(passport.entries)) {
-      if (seen.has(relFull)) continue;
-      const meta = target.layers.find(item => item.id === entry.layer);
-      if (!meta) continue;
-      const file = path.resolve(target.home(), relFull);
-      if (!file.startsWith(homeBase)) continue;
-      work.push({ relFull, file, canary: meta.canary || target.canary, extra: true });
-    }
+    return {
+      success: plan.preflight.blockers.length === 0,
+      target: target.id,
+      dryRun,
+      preflight: plan.preflight,
+      restored: restored.map(item => item.rel),
+      stripped: [],
+      removed: [],
+      missing: plan.preflight.blockers.filter(item => item.code === 'baseline-missing').map(item => item.rel),
+      dirty: [],
+      unreadable: [],
+      failed: [],
+      rolledBack: false,
+      systemTier: null,
+      passport: passportFile(target.id),
+    };
   }
 
   for (const item of work) {
@@ -897,6 +909,75 @@ function pruneEmptyDirs(target) {
       }
     } catch {}
   }
+}
+
+function buildRestorePlan(layer = 'all', opts = {}) {
+  const target = targetById(opts.target || 'wb');
+  const passport = readPassport(target.id);
+  const ids = layer === 'all' ? target.layers.map(item => item.id) : [layer];
+  const work = [];
+  const blockers = [];
+  const warnings = [];
+  const seen = new Set();
+  for (const id of ids) {
+    const meta = layerById(target, id);
+    if (!meta) throw new Error(`未知注入层：${layer}`);
+    for (const rel of meta.files) {
+      const relFull = fullRel(target, meta.root, rel);
+      if (seen.has(relFull)) continue;
+      seen.add(relFull);
+      work.push({ relFull, file: resolveFile(target, meta.root, rel), canary: meta.canary || target.canary, entry: passport.entries[relFull] || null });
+    }
+  }
+  if (layer === 'all') {
+    const homeBase = `${path.resolve(target.home())}${path.sep}`;
+    for (const [relFull, entry] of Object.entries(passport.entries)) {
+      if (seen.has(relFull)) continue;
+      const meta = target.layers.find(item => item.id === entry.layer);
+      if (!meta) continue;
+      const file = path.resolve(target.home(), relFull);
+      if (!file.startsWith(homeBase)) continue;
+      seen.add(relFull);
+      work.push({ relFull, file, canary: meta.canary || target.canary, entry, extra: true });
+    }
+  }
+  for (const item of work) {
+    if (!item.entry) continue;
+    const action = plannedRestoreAction(target, item);
+    if (item.entry.mode === 'block' && item.entry.legacy && !item.entry.baseline) {
+      warnings.push({ rel: item.relFull, code: 'dirty-baseline-missing', action });
+    }
+    if (item.entry.mode !== 'block' && item.entry.existed && !item.entry.baseline) {
+      blockers.push({ rel: item.relFull, code: 'baseline-missing', action });
+    }
+    if (item.entry.mode === 'block' && !item.entry.legacy && fs.existsSync(item.file)) {
+      const read = readStrict(item.file);
+      if (!read.ok) blockers.push({ rel: item.relFull, code: 'unreadable', reason: read.reason, action });
+    }
+  }
+  const undoDir = path.join(BACKUP_DIR, target.id, 'undo', stamp());
+  try {
+    fs.mkdirSync(undoDir, { recursive: true });
+    const probe = path.join(undoDir, `writability-${process.pid}-${Date.now()}.probe`);
+    fs.writeFileSync(probe, 'probe', 'utf8');
+    fs.unlinkSync(probe);
+  } catch (error) {
+    blockers.push({ rel: null, code: 'undo-unwritable', reason: String(error?.message || error).slice(0, 160) });
+  }
+  return { target, passport, work, preflight: { ok: blockers.length === 0, blockers, warnings, checked: work.length, undoDir } };
+}
+
+function plannedRestoreAction(target, item) {
+  const entry = item.entry;
+  if (!entry) return 'missing';
+  if (entry.mode === 'block') {
+    if (entry.legacy && entry.baseline && fs.existsSync(entry.baseline)) return 'restore-block-legacy';
+    if (entry.legacy) return 'strip-legacy';
+    return 'strip-block';
+  }
+  if (!entry.existed) return 'remove';
+  if (entry.baseline && fs.existsSync(entry.baseline)) return 'restore';
+  return 'missing';
 }
 
 export function passportState(targetId = 'wb') {
