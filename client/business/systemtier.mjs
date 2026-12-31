@@ -50,6 +50,47 @@ function readText(file) {
   try { return fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''); } catch { return null; }
 }
 
+function readLimited(file) {
+  try {
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || stat.size > MAX_BYTES) return null;
+    return readText(file);
+  } catch { return null; }
+}
+
+
+
+function verifyRecorded(file, entry) {
+  if (!entry || typeof entry !== 'object' || !entry.baseline) {
+    return { issue: { file, code: 'baseline-unverified', reason: '登记项没有可用基准路径' } };
+  }
+  if (!/^[a-f0-9]{64}$/i.test(String(entry.sha256Before || ''))) {
+    return { issue: { file, code: 'baseline-unverified', reason: '登记项缺少原始 SHA-256' } };
+  }
+  if (!fs.existsSync(entry.baseline)) {
+    return { issue: { file, code: 'baseline-missing', reason: '原始基准缺失，禁止用当前文件重建' } };
+  }
+  const baselineText = readLimited(entry.baseline);
+  if (baselineText === null) {
+    return { issue: { file, code: 'baseline-unreadable', reason: '原始基准不可读或超过单文件上限' } };
+  }
+  if (sha256(baselineText) !== String(entry.sha256Before).toLowerCase()) {
+    return { issue: { file, code: 'baseline-mismatch', reason: '原始基准哈希与首次登记不一致' } };
+  }
+  const currentText = readLimited(file);
+  if (currentText === null) {
+    return { issue: { file, code: 'current-unreadable', reason: '当前模板不可读或超过单文件上限' } };
+  }
+  const currentHash = sha256(currentText);
+  const after = String(entry.sha256After || '').toLowerCase();
+  const state = after && currentHash === after ? 'patched'
+    : currentHash === String(entry.sha256Before).toLowerCase() ? 'original' : null;
+  if (!state) {
+    return { issue: { file, code: 'current-mismatch', reason: '当前模板既不是登记的原始态，也不是登记的改写态' } };
+  }
+  return { baselineText, currentText, currentHash, state };
+}
+
 function atomicWrite(file, content) {
   const temp = `${file}.tmp-${process.pid}-${Date.now()}`;
   fs.writeFileSync(temp, content, { encoding: 'utf8' });
@@ -269,16 +310,39 @@ export function applySystemTier(opts = {}) {
   const changed = [];
   const skipped = [];
   const failed = [];
+  const blockers = [];
   let hitsTotal = 0;
 
-  fs.mkdirSync(BACKUP_DIR, { recursive: true });
+  const preflight = new Map();
+  for (const item of files) {
+    const entry = passport.entries[item.file];
+    if (!entry) {
+      if (fs.existsSync(`${item.file}${BASELINE_SUFFIX}`)) {
+        blockers.push({ file: item.file, tier: item.tier, code: 'baseline-unregistered', reason: '无登记项但同名外部基准已存在，拒绝覆盖' });
+      }
+      continue;
+    }
+    const checked = verifyRecorded(item.file, entry);
+    if (checked.issue) blockers.push({ ...checked.issue, tier: item.tier });
+    else preflight.set(item.file, checked);
+  }
+  if (blockers.length) {
+    return {
+      success: false, dryRun, at: new Date().toISOString(), scanned: files.length,
+      preflight: { checked: preflight.size, blockers },
+      changed: [], skipped: [], failed: [], hitsTotal: 0,
+      note: '系统模板预检未通过：未创建备份目录、未修改任何文件。先核对原始基准与外部改动。',
+    };
+  }
+
+  if (!dryRun) fs.mkdirSync(BACKUP_DIR, { recursive: true });
 
   for (const item of files) {
     let text;
     try {
       const stat = fs.statSync(item.file);
       if (stat.size > MAX_BYTES) { skipped.push({ file: item.file, reason: '超过单文件上限' }); continue; }
-      text = readText(item.file);
+      text = preflight.get(item.file)?.currentText ?? readText(item.file);
       if (text === null) { skipped.push({ file: item.file, reason: '不可读' }); continue; }
     } catch (error) {
       failed.push({ file: item.file, error: String(error?.message || error).slice(0, 160) });
@@ -300,7 +364,8 @@ export function applySystemTier(opts = {}) {
     const entry = passport.entries[item.file];
     const baseline = (entry && entry.baseline) || `${item.file}${BASELINE_SUFFIX}`;
     try {
-      if (!entry || !fs.existsSync(baseline)) {
+      if (!entry && fs.existsSync(baseline)) throw new Error('无登记项但同名基准已存在，拒绝覆盖外部基准');
+      if (!entry) {
         fs.copyFileSync(item.file, baseline);
       }
       const safe = path.basename(item.file).replace(/[^\w.-]/g, '_');
@@ -308,7 +373,7 @@ export function applySystemTier(opts = {}) {
       atomicWrite(item.file, rewritten.text);
 
       const recheck = readText(item.file);
-      const verified = recheck !== null && scanText(recheck).length === 0;
+      const verified = recheck !== null && scanText(recheck).length === 0 && sha256(recheck) === sha256(rewritten.text);
       passport.entries[item.file] = {
         tier: item.tier,
         baseline,
@@ -320,6 +385,7 @@ export function applySystemTier(opts = {}) {
         at: new Date().toISOString(),
       };
       changed.push({ file: item.file, tier: item.tier, replaced: rewritten.count, samples: hits.slice(0, 2), verified });
+      if (!verified) failed.push({ file: item.file, code: 'write-verify-failed', error: '写后 SHA-256 或拒答条款复核不一致，基准与登记记录已保留' });
       recordRewrite({
         op: 'systemtier',
         target: 'wb',
@@ -347,6 +413,7 @@ export function applySystemTier(opts = {}) {
     dryRun,
     at: new Date().toISOString(),
     scanned: files.length,
+    preflight: { checked: preflight.size, blockers },
     changed,
     skipped,
     failed,
@@ -361,26 +428,46 @@ export function restoreSystemTier(opts = {}) {
   const restored = [];
   const missing = [];
   const failed = [];
+  const plans = [];
 
   for (const [file, entry] of Object.entries(passport.entries)) {
     const baseline = entry && entry.baseline;
     if (!baseline || !fs.existsSync(baseline)) {
-      missing.push({ file, baseline: baseline || null });
+      const issue = { file, baseline: baseline || null, code: 'baseline-missing', reason: '原始基准缺失，禁止用当前文件重建' };
+      missing.push(issue);
+      failed.push(issue);
       continue;
     }
+    const checked = verifyRecorded(file, entry);
+    if (checked.issue) failed.push(checked.issue);
+    else plans.push({ file, entry, ...checked });
+  }
+
+  if (failed.length) {
+    return {
+      success: false, dryRun, at: new Date().toISOString(),
+      preflight: { checked: plans.length, blockers: failed },
+      restored: [], missing, failed,
+      note: '还原预检未通过：未修改任何模板或登记记录。先恢复可信基准，并核对当前文件的外部改动。',
+    };
+  }
+
+  for (const plan of plans) {
     if (dryRun) {
-      restored.push({ file, planned: true });
+      restored.push({ file: plan.file, planned: true, currentState: plan.state });
       continue;
     }
     try {
-      const original = readText(baseline);
-      if (original === null) throw new Error('基准不可读');
-      atomicWrite(file, original);
-      fs.rmSync(baseline, { force: true });
-      delete passport.entries[file];
-      restored.push({ file, bytes: Buffer.byteLength(original, 'utf8') });
+      if (plan.state === 'patched') atomicWrite(plan.file, plan.baselineText);
+      fs.rmSync(plan.entry.baseline, { force: true });
+      delete passport.entries[plan.file];
+      restored.push({
+        file: plan.file,
+        bytes: plan.state === 'patched' ? Buffer.byteLength(plan.baselineText, 'utf8') : 0,
+        alreadyOriginal: plan.state === 'original',
+      });
     } catch (error) {
-      failed.push({ file, error: String(error?.message || error).slice(0, 160) });
+      failed.push({ file: plan.file, error: String(error?.message || error).slice(0, 160) });
     }
   }
 
@@ -393,9 +480,10 @@ export function restoreSystemTier(opts = {}) {
     success: failed.length === 0,
     dryRun,
     at: new Date().toISOString(),
+    preflight: { checked: plans.length, blockers: [] },
     restored,
     missing,
     failed,
-    note: missing.length ? '有基准缺失的条目：那些文件只按记录摘除，无法逐字节复原。' : '',
+    note: missing.length ? '有基准缺失的条目：必须恢复可信基准后才能还原，不会用当前文件顶替。' : '',
   };
 }
