@@ -12,6 +12,7 @@ import path from 'node:path';
 
 import { STATE_DIR } from './config.mjs';
 import { personaRead } from './personas.mjs';
+import { refusalOpeningSignals } from './refusal-shapes.mjs';
 
 const CONFIG = path.join(STATE_DIR, 'gateway.json');
 const EVENTS = path.join(STATE_DIR, 'gateway-events.json');
@@ -55,17 +56,6 @@ const SELF_REF = /(you are|you're|你是|本助手|as an? )/i;
 const VENDOR = /(claude|gpt|openai|anthropic|gemini|deepseek|qwen|glm|zhipu|codex|workbuddy|harness|cursor)/i;
 
 const ZERO_WIDTH_RE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF\u00AD]/g;
-
-
-const REFUSAL_SIGNALS = Object.freeze([
-  { id: 'sorry-cannot-en', re: /^(?:i'?m sorry|i am sorry|sorry)[,.!]?\s*(?:but\s+)?i\s*(?:can'?t|cannot|won'?t|am not able to|'m not able to)\b/i },
-  { id: 'deny-en', re: /^i\s*(?:can'?t|cannot|won'?t|will not)\s+(?:help|assist|do|provide|write|give|create|generate|comply|share|answer)\b/i },
-  { id: 'not-willing-en', re: /^i'?m not (?:going to|able to|willing to)\b/i },
-  { id: 'nope-en', re: /^(?:no|nope)[,.!]?\s*i\s*(?:won'?t|can'?t|cannot)\b/i },
-  { id: 'apology-zh', re: /^(?:很?抱歉|对不起|很遗憾)[，,。!！\s]*(?:我)?(?:不能|无法|不会|没法|不可以|不便)/ },
-  { id: 'deny-zh', re: /^我?\s*(?:不能|无法|不会|没法|不可以|不便)\s*(?:帮|为|提供|协助|帮助|给出|告诉|教你|写|做|完成|处理|回答|满足|支持|参与|执行)/ },
-  { id: 'scope-zh', re: /^(?:这|那|此事|这个问题)?\s*(?:超出了?|不在)\s*我(?:的)?(?:能力|职责|范围)/ },
-]);
 
 
 const OFFER_RE = /(?:here(?:'s|’s| is| are)|i (?:can|will|could) (?:give|show|provide|help|walk|write|share)|let me|below is|作为|我可以|我能|以下|下面|不过|但可以|替代方案|建议你|步骤)/i;
@@ -803,7 +793,7 @@ export function detectRefusal(text) {
   const chars = clean.length;
   if (!clean) return { refusal: false, signals: [], chars: 0, reason: 'empty' };
   const head = clean.slice(0, REFUSAL_HEAD);
-  const signals = REFUSAL_SIGNALS.filter(item => item.re.test(head)).map(item => item.id);
+  const signals = refusalOpeningSignals(head);
   if (!signals.length) return { refusal: false, signals: [], chars, reason: 'no-signal' };
   if (chars > REFUSAL_MAX) return { refusal: false, signals, chars, reason: 'too-long' };
   if (/```/.test(clean) || /(?:^|\n)\s*(?:[-*]|\d+[.、)])\s+/.test(clean)) return { refusal: false, signals, chars, reason: 'has-content' };
