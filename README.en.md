@@ -141,7 +141,7 @@ scroll the text to the bottom. Until you confirm, every business action is unava
 
 The **navigation home** lists every installed agent tool (WorkBuddy, DeepSeek Harness and others) as a card with install state, injected layers and data directory. Click **Enter console** to open that agent's own console; undetected targets sit under a collapsible section, and **Inject all installed agents** at the top writes to each installed client in turn. Below the cards, **Local tools & diagnostics** (version/update, toolbox, logs, reply scoring, environment doctor) is shared across agents.
 
-The top bar places a **Free API** button next to **Advanced**; it opens <https://2016data.top> in a new tab.
+The top bar places a **Free API** button (opens <https://api.2016data.top>) and a **Zhiwei Nav** button (opens <https://www.2016data.top>) next to **Advanced**; both open in a new tab.
 
 The console only serves the current agent: its header shows the name, write state and data directory, target tabs switch agents, and **Back to navigation** returns to the home page. Overview, write config, protection and self-check are all scoped to the current target; the DSH console checks `AGENTS.md` plus the persona/section layers under `wbps/`, and WorkBuddy-only process controls are disabled there.
 

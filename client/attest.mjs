@@ -87,7 +87,7 @@ export const BUILTIN_MANIFEST = {
   "client/original-ui/icon-192.png": "512b9c507fe877a46a714f5a5ba769fdee48b431c1fb9ca2d82c29a404daa080",
   "client/original-ui/icon.ico": "86d8529f0a9108835d2af9ab3a4112d4935a5def2ed84b95368b1bf9cf6042b4",
   "client/original-ui/icon.png": "7f071be3cf8278137d2ba5fa3a4854416185534e658e41617709493d2955f9ee",
-  "client/original-ui/index.html": "6bc7ce942d2fe91eb3462c0ae7e05f555a988351bc366de935a5d5f583ae3cfe",
+  "client/original-ui/index.html": "9b34b9f5f08d560d9ee1d93c57afe1775c6a0f66575ec563ccbf08f2a9e7b837",
   "client/original-ui/layout-fix.css": "593a2dc622e9867b616075e25bcab5ab21dc1495193e2d1c171cd5fd855cb5b8",
   "client/original-ui/styles.css": "d360722dee9aafd46679ed762e37662f6b123d0b936fa2bf8e87b99c03688dc0",
   "client/original-ui/terms.html": "a76773e4f5b47838757f447f67561c8eb5be258837b82b1f3a8a87ce1e866e25",
