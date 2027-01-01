@@ -16,6 +16,7 @@ import { evaluateProcessGate } from './procgate.mjs';
 import { clearPause } from './pause-state.mjs';
 import { clearBoost } from './boost.mjs';
 import { clearMirror } from './mirror.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 function purgeOnce(targetId, apply) {
   
@@ -29,7 +30,7 @@ function purgeOnce(targetId, apply) {
   };
 }
 
-export function uninstallTarget(targetId = 'wb', opts = {}) {
+function uninstallTargetUnlocked(targetId = 'wb', opts = {}) {
   const target = targetById(targetId);
   const apply = Boolean(opts.apply);
 
@@ -99,11 +100,11 @@ export function uninstallTarget(targetId = 'wb', opts = {}) {
   };
 }
 
-export function uninstallAll(opts = {}) {
+function uninstallAllUnlocked(opts = {}) {
   const apply = Boolean(opts.apply);
   const results = TARGET_IDS.map(id => {
     try {
-      return uninstallTarget(id, { apply });
+      return uninstallTargetUnlocked(id, { apply });
     } catch (error) {
       return {
         success: false,
@@ -125,4 +126,12 @@ export function uninstallAll(opts = {}) {
     targets: results,
     exitCode: ok ? 0 : (blocked || apply ? 2 : 1),
   };
+}
+
+export function uninstallTarget(targetId = 'wb', opts = {}) {
+  return withMaintenanceLock('uninstall', () => uninstallTargetUnlocked(targetId, opts));
+}
+
+export function uninstallAll(opts = {}) {
+  return withMaintenanceLock('uninstall', () => uninstallAllUnlocked(opts));
 }
