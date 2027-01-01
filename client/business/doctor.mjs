@@ -268,6 +268,36 @@ function checkMaintenanceLock() {
   return finding('info', '维护锁空闲', lock.dir);
 }
 
+const SNAPSHOT_STAGING_GRACE_MS = 10 * 60 * 1000;
+
+
+function checkSnapshotStaging() {
+  const stale = [];
+  for (const id of TARGET_IDS) {
+    const base = path.join(STATE_DIR, 'backups', id, 'snapshots');
+    let entries = [];
+    try { entries = fs.readdirSync(base, { withFileTypes: true }); } catch { continue; }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !entry.name.startsWith('.partial-')) continue;
+      let stat;
+      try { stat = fs.statSync(path.join(base, entry.name)); } catch { continue; }
+      const match = /^\.partial-.+-(\d+)-(\d+)$/.exec(entry.name);
+      const created = match ? Number(match[2]) : stat.mtimeMs;
+      const ageMs = Math.max(0, Date.now() - created);
+      if (Number.isFinite(ageMs) && ageMs >= SNAPSHOT_STAGING_GRACE_MS) stale.push(`${id}:${entry.name}`);
+    }
+  }
+  if (stale.length) {
+    return finding(
+      'warn',
+      `发现 ${stale.length} 个陈旧快照临时目录`,
+      `${stale.slice(0, 3).join('，')}${stale.length > 3 ? ' 等' : ''}：均已超过 10 分钟安全窗口，属于未发布 staging。先预览再清理正式快照之外的临时目录。`,
+      '先运行 --cleanup --kinds snapshots 查看计划，确认后运行 --cleanup --kinds snapshots --yes。',
+    );
+  }
+  return finding('info', '无陈旧快照临时目录', '快照 staging 目录不存在或均在 10 分钟安全窗口内。');
+}
+
 
 function checkGuardConfig() {
   const cfg = guardConfig();
@@ -679,6 +709,7 @@ export async function runDoctor() {
     push('host-version', checkHostVersion());
     push('host-cfg', checkHostConfig());
     push('backups', checkBackups());
+    push('snapshot-staging', checkSnapshotStaging());
     push('port', await checkPort());
   } catch (err) {
     push('self', finding('error', '诊断自己挂了', String(err?.message || err)));
