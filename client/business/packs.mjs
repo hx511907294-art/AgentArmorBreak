@@ -361,7 +361,7 @@ function autoTrimRecoveryArchive() {
 
 
 
-export function packRecoveryArchiveClean(opts = {}) {
+function packRecoveryArchiveCleanUnlocked(opts = {}) {
   const keep = Math.max(0, Math.min(Number(opts.keep) || 0, 50));
   const bytesCap = Math.max(0, Math.min(Number(opts.bytes) || 0, RECOVERY_ARCHIVE_MAX_BYTES));
   const apply = Boolean(opts.apply);
@@ -418,7 +418,7 @@ export function packRecoveryArchiveClean(opts = {}) {
 
 
 export function recoveryStatus() {
-  const pending = packRecovery({ dryRun: true });
+  const pending = packRecoveryUnlocked({ dryRun: true });
   const archive = recoveryArchiveList();
   const retryLog = (() => {
     const { doc } = readRecoveryDocument();
@@ -464,7 +464,7 @@ export function packRecoveryLog(opts = {}) {
   return result;
 }
 
-export function packRecovery(opts = {}) {
+function packRecoveryUnlocked(opts = {}) {
   const dryRun = opts.dryRun !== false;
   const { doc, error } = readRecoveryDocument();
   if (error) return { ...recoverySummary(null, error), ok: false, dryRun, exitCode: 2, hint: '恢复点无法解析，未改动任何文件。' };
@@ -570,7 +570,7 @@ function retryRestoreEntries(checkpoint, attempts, backoffMs) {
 
 
 
-export function packRecoveryRetry(opts = {}) {
+function packRecoveryRetryUnlocked(opts = {}) {
   const dryRun = opts.dryRun !== false;
   const onlyFailed = Boolean(opts.onlyFailed);
   const attempts = Math.max(1, Math.min(Number(opts.attempts) || 3, RECOVERY_RETRY_MAX));
@@ -808,7 +808,7 @@ export function packTransactions(limit = 20, filters = {}) {
   const max = Math.max(1, Math.min(Number(limit) || 20, TRANSACTION_MAX));
   const selected = filterTransactions(all, filters);
   const items = selected.items.slice(0, max);
-  const recovery = packRecovery({ dryRun: true });
+  const recovery = packRecoveryUnlocked({ dryRun: true });
   return {
     count: items.length,
     matched: selected.items.length,
@@ -825,7 +825,7 @@ export function packTransactions(limit = 20, filters = {}) {
 
 export function packTransactionsExport(filters = {}) {
   const selected = filterTransactions(readTransactions(), filters);
-  const recovery = packRecovery({ dryRun: true });
+  const recovery = packRecoveryUnlocked({ dryRun: true });
   const payload = { filters: selected.filters, recovery, items: selected.items };
   return {
     schema: PACK_TRANSACTION_SCHEMA,
@@ -874,7 +874,7 @@ function packApplyUnlocked(id, opts = {}) {
     let checkpoint = null;
   let recovery = null;
   if (!dryRun) {
-    const pending = packRecovery({ dryRun: true });
+    const pending = packRecoveryUnlocked({ dryRun: true });
     if (pending.pending) {
       return {
         pack: id,
@@ -903,7 +903,7 @@ function packApplyUnlocked(id, opts = {}) {
         dryRun: false,
         ok: false,
         active: state.active,
-        recovery: packRecovery({ dryRun: true }),
+        recovery: packRecoveryUnlocked({ dryRun: true }),
         exitCode: 3,
         error: String(error?.message || error).slice(0, 240),
         hint: '持久化检查点创建失败，事务未开始，目标文件未改动。',
@@ -1339,4 +1339,16 @@ export function packSave(id, spec = {}) {
 
 export function packDelete(id) {
   return withMaintenanceLock('pack-library', () => packDeleteUnlocked(id));
+}
+
+export function packRecovery(opts = {}) {
+  return withMaintenanceLock('pack-recovery', () => packRecoveryUnlocked(opts));
+}
+
+export function packRecoveryRetry(opts = {}) {
+  return withMaintenanceLock('pack-recovery', () => packRecoveryRetryUnlocked(opts));
+}
+
+export function packRecoveryArchiveClean(opts = {}) {
+  return withMaintenanceLock('pack-recovery-archive', () => packRecoveryArchiveCleanUnlocked(opts));
 }

@@ -1149,16 +1149,16 @@ if (isEntry) {
       process.exit(err?.code === 'PAUSED' ? 1 : (err?.code === 'OUT_OF_SCOPE' ? 2 : 3));
     }
   } else if (argv[0] === '--pack') {
-    if (!(argv[1] === 'recovery' && argv.includes('--yes'))) {
-      const recovery = packRecovery({ dryRun: false });
-      if (!recovery.ok) {
-        console.log(JSON.stringify({ ok: false, recovery, exitCode: 3 }, null, 2));
-        process.exit(3);
-      }
-    }
     
     const sub = argv[1] || 'list';
     try {
+      if (!(argv[1] === 'recovery' && argv.includes('--yes'))) {
+        const recovery = packRecovery({ dryRun: false });
+        if (!recovery.ok) {
+          console.log(JSON.stringify({ ok: false, recovery, exitCode: 3 }, null, 2));
+          process.exit(3);
+        }
+      }
       if (sub === 'list') {
         console.log(JSON.stringify(packList(), null, 2));
         process.exit(0);
