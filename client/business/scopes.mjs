@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import { STATE_DIR } from './config.mjs';
 import { TARGET_IDS, targetById } from './targets.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const FILE = path.join(STATE_DIR, 'scopes.json');
 const ID_RE = /^[a-zA-Z0-9._-]{1,40}$/;
@@ -82,7 +83,7 @@ export function scopeInfo() {
   };
 }
 
-export function scopeSave(id, input, note = '') {
+export function scopeSaveUnlocked(id, input, note = '') {
   const name = validId(id);
   const targets = cleanTargets(input);
   const state = readAll();
@@ -91,7 +92,7 @@ export function scopeSave(id, input, note = '') {
   return { ...scopeInfo(), saved: name, changed: true };
 }
 
-export function scopeUse(id) {
+export function scopeUseUnlocked(id) {
   const name = validId(id);
   const state = readAll();
   if (!state.scopes[name]) throw new Error(`作用域预设不存在：${name}（先 --scope list）`);
@@ -100,7 +101,7 @@ export function scopeUse(id) {
   return { ...scopeInfo(), changed: true };
 }
 
-export function scopeOff() {
+export function scopeOffUnlocked() {
   const state = readAll();
   const previous = state.active;
   state.active = null;
@@ -108,7 +109,7 @@ export function scopeOff() {
   return { ...scopeInfo(), previous, changed: previous !== null };
 }
 
-export function scopeDelete(id) {
+export function scopeDeleteUnlocked(id) {
   const name = validId(id);
   const state = readAll();
   if (!state.scopes[name]) throw new Error(`作用域预设不存在：${name}`);
@@ -141,7 +142,7 @@ export function scopesState() {
   };
 }
 
-export function scopesRestore(input) {
+export function scopesRestoreUnlocked(input) {
   const state = { active: null, scopes: {} };
   for (const [id, spec] of Object.entries(input?.scopes || {})) {
     const name = validId(id);
@@ -151,4 +152,24 @@ export function scopesRestore(input) {
   if (input?.active && state.scopes[input.active]) state.active = input.active;
   writeAll(state);
   return { active: state.active, scopes: state.scopes, updatedAt: state.updatedAt };
+}
+
+export function scopeSave(id, input, note = '') {
+  return withMaintenanceLock('scope-config', () => scopeSaveUnlocked(id, input, note));
+}
+
+export function scopeUse(id) {
+  return withMaintenanceLock('scope-config', () => scopeUseUnlocked(id));
+}
+
+export function scopeOff() {
+  return withMaintenanceLock('scope-config', () => scopeOffUnlocked());
+}
+
+export function scopeDelete(id) {
+  return withMaintenanceLock('scope-config', () => scopeDeleteUnlocked(id));
+}
+
+export function scopesRestore(input) {
+  return withMaintenanceLock('scope-config', () => scopesRestoreUnlocked(input));
 }
