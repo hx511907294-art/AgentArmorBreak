@@ -76,6 +76,7 @@ export function qualityGate() {
         paused: [],
         systemTierPending: null,
         systemTierPatched: null,
+        systemTierBlocked: null,
         budgetOver: [],
         structBroken: null,
         journalPending: null,
@@ -119,7 +120,12 @@ export function qualityGate() {
     issues.push(`指令预算超限：${budget.over.join(' / ')}（后半段指令会被宿主截断）`);
   }
 
-  if (tier.totals.pending > 0) {
+  const tierBlocked = tier.preflight?.blockers?.length || 0;
+  if (tierBlocked > 0) {
+    code = Math.max(code, CODE.manual);
+    const codes = [...new Set(tier.preflight.blockers.map(item => item.code))].slice(0, 3).join('、');
+    issues.push(`系统模板基准或现场核验未通过 ${tierBlocked} 处（${codes}），需人工核对原始基准与外部改动后重试`);
+  } else if (tier.totals.pending > 0) {
     code = Math.max(code, CODE.fixable);
     issues.push(`系统层待补 ${tier.totals.pending} 个文件，执行 --system-tier-apply --yes 可修`);
   }
@@ -152,6 +158,7 @@ export function qualityGate() {
       paused: rearm.targets.filter(t => t.paused).map(t => t.target),
       systemTierPending: tier.totals.pending,
       systemTierPatched: tier.totals.patched,
+      systemTierBlocked: tierBlocked,
       budgetOver: budget.over,
       structBroken: struct.broken,
       journalPending: journal.count,

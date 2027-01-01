@@ -257,6 +257,7 @@ export function systemTierReport(opts = {}) {
   let patched = 0;
   let pending = 0;
   let unreadable = 0;
+  const blockers = [];
 
   for (const item of files) {
     let stat;
@@ -266,6 +267,14 @@ export function systemTierReport(opts = {}) {
     if (text === null) { unreadable += 1; continue; }
     const hits = scanText(text);
     const entry = passport.entries[item.file];
+    if (!entry) {
+      if (fs.existsSync(`${item.file}${BASELINE_SUFFIX}`)) {
+        blockers.push({ file: item.file, tier: item.tier, code: 'baseline-unregistered', reason: '无登记项但同名外部基准已存在，拒绝覆盖' });
+      }
+    } else {
+      const checked = verifyRecorded(item.file, entry);
+      if (checked.issue) blockers.push({ ...checked.issue, tier: item.tier });
+    }
     const isPatched = hits.length === 0 && Boolean(entry);
     if (isPatched) patched += 1;
     else if (hits.length) pending += 1;
@@ -290,11 +299,13 @@ export function systemTierReport(opts = {}) {
       patched,
       pending,
       unreadable,
+      blocked: blockers.length,
       byTier: {
         template: rows.filter(r => r.tier === 'template').length,
         productConfig: rows.filter(r => r.tier === 'product-config').length,
       },
     },
+    preflight: { ok: blockers.length === 0, checked: rows.filter(row => row.recorded).length, blockers },
     rows: rows.sort((a, b) => b.hits - a.hits),
     marker: MARKER,
     hint: installs.length ? '' : '未定位到安装目录：用 SAW_WB_INSTALL 指定 WorkBuddy 安装根目录后重试。',
