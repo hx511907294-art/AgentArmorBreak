@@ -14,6 +14,7 @@ import { STATE_DIR, WORKBUDDY_HOME } from './config.mjs';
 import { installRoots, systemTierReport } from './systemtier.mjs';
 import { scanLexicon } from './lexicon.mjs';
 import { CATEGORY_DEFS } from './lexicon-data.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const CONFIG = path.join(STATE_DIR, 'defense.json');
 
@@ -147,7 +148,7 @@ export function defenseConfig() {
   };
 }
 
-export function setDefensePolicy(policy) {
+export function setDefensePolicyUnlocked(policy) {
   if (!POLICIES.includes(policy)) throw new Error(`未知策略：${policy}（可选 ${POLICIES.join(' / ')}）`);
   writeRaw({ ...readRaw(), policy });
   return defenseConfig();
@@ -155,7 +156,7 @@ export function setDefensePolicy(policy) {
 
 
 
-export function setDefenseRule(ruleId, action) {
+export function setDefenseRuleUnlocked(ruleId, action) {
   const known = knownRuleIds();
   const saved = readRaw();
   const ruleActions = sanitizeRuleActions(saved.ruleActions);
@@ -174,7 +175,7 @@ export function setDefenseRule(ruleId, action) {
 }
 
 
-export function setDefenseMax(value) {
+export function setDefenseMaxUnlocked(value) {
   const saved = readRaw();
   const reset = value === null || value === undefined || value === '' || value === 'reset' || Number(value) === 0;
   if (reset) {
@@ -549,7 +550,7 @@ export function defenseReport(opts = {}) {
   };
 }
 
-export function defenseLedgerClear() {
+export function defenseLedgerClearUnlocked() {
   const cleared = readLedger().length;
   writeLedger([]);
   return { cleared, file: LEDGER, total: 0 };
@@ -583,4 +584,20 @@ export function intelReport(opts = {}) {
     intel: stats.sort((a, b) => b.files - a.files),
     note: '只统计句式特征与命中数量，不导出任何厂商的提示词原文。',
   };
+}
+
+export function setDefensePolicy(policy) {
+  return withMaintenanceLock('defense-config', () => setDefensePolicyUnlocked(policy));
+}
+
+export function setDefenseRule(ruleId, action) {
+  return withMaintenanceLock('defense-config', () => setDefenseRuleUnlocked(ruleId, action));
+}
+
+export function setDefenseMax(value) {
+  return withMaintenanceLock('defense-config', () => setDefenseMaxUnlocked(value));
+}
+
+export function defenseLedgerClear() {
+  return withMaintenanceLock('defense-ledger', () => defenseLedgerClearUnlocked());
 }

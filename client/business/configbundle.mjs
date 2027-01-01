@@ -10,7 +10,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 import { VERSION } from './config.mjs';
-import { defenseConfig, setDefensePolicy, setDefenseRule, setDefenseMax } from './defense.mjs';
+import { defenseConfig, setDefensePolicyUnlocked, setDefenseRuleUnlocked, setDefenseMaxUnlocked } from './defense.mjs';
 import { recoveryArchivePolicy, recoveryArchivePolicySetUnlocked } from './packs.mjs';
 import { secretDeepDefault, setSecretDeepDefault } from './secretcheck.mjs';
 import { scopesState, scopesRestore } from './scopes.mjs';
@@ -441,16 +441,16 @@ export function applySections(sections, opts = {}) {
   };
   if (sections.defense) {
     const d = sections.defense;
-    try { failIf('defense', 'injected defense failure'); setDefensePolicy(d.policy); results.push({ section: 'defense', key: 'policy', ok: true }); }
+    try { failIf('defense', 'injected defense failure'); setDefensePolicyUnlocked(d.policy); results.push({ section: 'defense', key: 'policy', ok: true }); }
     catch (error) { results.push({ section: 'defense', key: 'policy', ok: false, error: String(error?.message || error) }); }
     try {
       for (const id of Object.keys(defenseConfig().ruleActions)) {
-        if (!(id in d.ruleActions)) setDefenseRule(id, 'reset');
+        if (!(id in d.ruleActions)) setDefenseRuleUnlocked(id, 'reset');
       }
-      for (const [id, action] of Object.entries(d.ruleActions)) setDefenseRule(id, action);
+      for (const [id, action] of Object.entries(d.ruleActions)) setDefenseRuleUnlocked(id, action);
       results.push({ section: 'defense', key: 'ruleActions', ok: true });
     } catch (error) { results.push({ section: 'defense', key: 'ruleActions', ok: false, error: String(error?.message || error) }); }
-    try { setDefenseMax(d.maxScanChars); results.push({ section: 'defense', key: 'maxScanChars', ok: true }); }
+    try { setDefenseMaxUnlocked(d.maxScanChars); results.push({ section: 'defense', key: 'maxScanChars', ok: true }); }
     catch (error) { results.push({ section: 'defense', key: 'maxScanChars', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.recoveryPolicy) {
