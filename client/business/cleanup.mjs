@@ -18,6 +18,7 @@ import { TARGET_IDS, targetById } from './targets.mjs';
 import { purgeResidue } from './residue.mjs';
 import { pruneBackups, dedupeBackups } from './backups.mjs';
 import { cleanSecretSpill } from './secretcheck.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const ROOT = path.join(STATE_DIR, 'backups');
 const SNAP_DIRNAME = 'snapshots';
@@ -167,7 +168,7 @@ function removeDirsBottomUp(dir) {
 
 
 
-export function cleanup(opts = {}) {
+function cleanupUnlocked(opts = {}) {
   const apply = Boolean(opts.apply);
   const kinds = Array.isArray(opts.kinds) && opts.kinds.length
     ? opts.kinds.filter(kind => CLEANUP_KINDS.includes(kind))
@@ -257,6 +258,10 @@ export function cleanup(opts = {}) {
   report.exitCode = report.totals.failed === 0 ? 0 : 1;
   report.hint = apply ? '' : '演练结果：确认无误后带 --yes 再跑一次才真正清理。';
   return report;
+}
+
+export function cleanup(opts = {}) {
+  return withMaintenanceLock('cleanup', () => cleanupUnlocked(opts));
 }
 
 
