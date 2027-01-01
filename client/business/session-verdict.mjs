@@ -238,7 +238,7 @@ export function inspectSessions(opts = {}) {
     schema: 'saw-session-verdict/1',
     target: target.id,
     readonly: true,
-    source: 'xiangbiaoqiao/zero-x-armor/scripts/inspect-session.py',
+    source: 'workbuddy-session-jsonl',
     workspace,
     files: reports,
     counts,
