@@ -15,6 +15,7 @@ import path from 'node:path';
 
 import { STATE_DIR, VERSION } from './config.mjs';
 import { dshPaths } from './targets.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const SCHEMA = 'saw-hostcfg/1';
 const BAK_SUFFIX = '.sawhostcfg.bak';
@@ -220,7 +221,7 @@ export function hostConfigHistory(limit = 20) {
 }
 
 
-export function fixHostConfig(opts = {}) {
+function fixHostConfigUnlocked(opts = {}) {
   const apply = opts.apply === true;
   const only = String(opts.id || '').trim();
   const view = hostConfigView();
@@ -278,4 +279,8 @@ export function fixHostConfig(opts = {}) {
   };
   writeHistory(record);
   return { schema: SCHEMA, apply: true, changed, planned, backup, view: after, at: record.at };
+}
+
+export function fixHostConfig(opts = {}) {
+  return withMaintenanceLock('hostcfg-fix', () => fixHostConfigUnlocked(opts));
 }
