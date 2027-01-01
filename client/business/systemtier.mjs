@@ -17,6 +17,7 @@ import { execFileSync } from 'node:child_process';
 
 import { STATE_DIR, WORKBUDDY_HOME } from './config.mjs';
 import { recordRewrite } from './manifest.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const TIER_DIR = path.join(STATE_DIR, 'systemtier');
 const BACKUP_DIR = path.join(STATE_DIR, 'backups', 'wb-system');
@@ -302,7 +303,7 @@ export function systemTierReport(opts = {}) {
 
 
 
-export function applySystemTier(opts = {}) {
+function applySystemTierUnlocked(opts = {}) {
   const dryRun = Boolean(opts.dryRun);
   const limit = Math.max(0, Math.min(Number(opts.limit) || MAX_FILES, MAX_FILES));
   const files = listSystemFiles(opts).slice(0, limit);
@@ -422,7 +423,7 @@ export function applySystemTier(opts = {}) {
   };
 }
 
-export function restoreSystemTier(opts = {}) {
+function restoreSystemTierUnlocked(opts = {}) {
   const dryRun = Boolean(opts.dryRun);
   const passport = readPassport();
   const restored = [];
@@ -486,4 +487,12 @@ export function restoreSystemTier(opts = {}) {
     failed,
     note: missing.length ? '有基准缺失的条目：必须恢复可信基准后才能还原，不会用当前文件顶替。' : '',
   };
+}
+
+export function applySystemTier(opts = {}) {
+  return withMaintenanceLock('system-tier-apply', () => applySystemTierUnlocked(opts));
+}
+
+export function restoreSystemTier(opts = {}) {
+  return withMaintenanceLock('system-tier-restore', () => restoreSystemTierUnlocked(opts));
 }
