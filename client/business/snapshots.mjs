@@ -11,6 +11,7 @@ import crypto from 'node:crypto';
 import { STATE_DIR } from './config.mjs';
 import { TARGET_IDS, targetById } from './targets.mjs';
 import { passportState, resolveTargetFile } from './injector.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const ROOT = path.join(STATE_DIR, 'backups');
 const SNAP_DIRNAME = 'snapshots';
@@ -314,7 +315,7 @@ function cleanTransactionTemps(plans, io) {
   return errors;
 }
 
-export function rollbackSnapshot(id, opts = {}) {
+function rollbackSnapshotUnlocked(id, opts = {}) {
   const retryFile = typeof opts.checkpoint === 'string' ? opts.checkpoint : opts.checkpoint?.path;
   if (!id && !retryFile) throw new Error('缺少快照 id');
   const previous = retryFile ? readTransaction(retryFile) : null;
@@ -628,4 +629,8 @@ export function rollbackSnapshot(id, opts = {}) {
   base.transaction.status = 'completed';
   base.hint = '';
   return base;
+}
+
+export function rollbackSnapshot(id, opts = {}) {
+  return withMaintenanceLock('snapshot-rollback', () => rollbackSnapshotUnlocked(id, opts));
 }
