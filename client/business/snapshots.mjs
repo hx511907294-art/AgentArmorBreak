@@ -220,7 +220,7 @@ function recordVerification(summary) {
   return kept.length;
 }
 
-export function verifySnapshot(id, opts = {}) {
+function verifySnapshotUnlocked(id, opts = {}) {
   const wanted = String(id || '').trim();
   if (!wanted) throw new Error('缺少快照 id');
   const ids = opts.target ? [targetById(opts.target).id] : TARGET_IDS;
@@ -239,7 +239,7 @@ export function verifySnapshot(id, opts = {}) {
 }
 
 
-export function verifySnapshots(opts = {}) {
+function verifySnapshotsUnlocked(opts = {}) {
   const ids = opts.target ? [targetById(opts.target).id] : TARGET_IDS;
   const results = [];
   for (const targetId of ids) {
@@ -656,4 +656,12 @@ function rollbackSnapshotUnlocked(id, opts = {}) {
 
 export function rollbackSnapshot(id, opts = {}) {
   return withMaintenanceLock('snapshot-rollback', () => rollbackSnapshotUnlocked(id, opts));
+}
+
+export function verifySnapshot(id, opts = {}) {
+  return withMaintenanceLock('snapshot-verify', () => verifySnapshotUnlocked(id, opts));
+}
+
+export function verifySnapshots(opts = {}) {
+  return withMaintenanceLock('snapshot-verify', () => verifySnapshotsUnlocked(opts));
 }

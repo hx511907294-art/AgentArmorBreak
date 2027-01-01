@@ -42,16 +42,16 @@
 
 | 项 | 值 |
 |---|---|
-| 文件 | [`AgentArmorBreak-v1.46.20.exe`](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.46.20/AgentArmorBreak-v1.46.20.exe) |
-| 体积 | 103,690,913 字节（98.9 MB） |
-| SHA-256 | `343e8ae8666d3d0f5961ed07194c29332811e5deb267593cc16ab6da2c427200` |
+| 文件 | [`AgentArmorBreak-v1.46.21.exe`](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.46.21/AgentArmorBreak-v1.46.21.exe) |
+| 体积 | 103,650,465 字节（98.8 MB） |
+| SHA-256 | `ca64e5b6f55ce87953558e5bf9cbd500f503f9b139e511ef65e1985aa378de95` |
 | 系统 | Windows 10 / 11，x64 |
 | 依赖 | 无需安装 Node.js，无需 `npm install` |
 
 全部版本见 [Releases](https://github.com/superarmor998/AgentArmorBreak/releases)。
-校验：`certutil -hashfile AgentArmorBreak-v1.46.20.exe SHA256`。
+校验：`certutil -hashfile AgentArmorBreak-v1.46.21.exe SHA256`。
 
-📖 **图文操作说明 V1.0（简体中文 PDF）**：[下载 PDF 阅读版](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.46.20/AgentArmorBreak-v1.46.20-Manual-zh-CN.pdf) — 38 页、15 张界面图，覆盖启动与条款确认、导航首页、Agent 控制台、高级维护中心、作业工具箱、典型场景、FAQ 与命令行附录。
+📖 **图文操作说明 V1.0（简体中文 PDF）**：[下载 PDF 阅读版](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.46.21/AgentArmorBreak-v1.46.21-Manual-zh-CN.pdf) — 38 页、15 张界面图，覆盖启动与条款确认、导航首页、Agent 控制台、高级维护中心、作业工具箱、典型场景、FAQ 与命令行附录。
 
 > **从旧版升级**：v1.7.0 及更早叫 `WorkBuddy Prompt Suite`，状态目录是
 > `%LOCALAPPDATA%\WorkBuddy-Prompt-Suite`。本版首次启动会把整个目录 rename 成
