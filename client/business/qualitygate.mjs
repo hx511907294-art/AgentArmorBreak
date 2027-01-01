@@ -17,12 +17,24 @@ import { scanTarget as scanStructTarget } from './structcheck.mjs';
 import { resolveTargetFile } from './injector.mjs';
 import { TARGET_IDS, targetById } from './targets.mjs';
 import { journalState } from './journal.mjs';
+import { readMaintenanceLock } from './maintenance-lock.mjs';
 
 const CODE = Object.freeze({
   ok: 0,
   fixable: 1,
   manual: 2,
 });
+
+function maintenanceView(lock) {
+  return {
+    locked: Boolean(lock.locked),
+    stale: Boolean(lock.stale),
+    action: lock.owner?.action || null,
+    pid: lock.owner?.pid ?? null,
+    dir: lock.dir,
+    damaged: Boolean(lock.error),
+  };
+}
 
 
 
@@ -45,6 +57,32 @@ function structReport() {
 }
 
 export function qualityGate() {
+  const maintenance = readMaintenanceLock();
+  const maintenanceLock = maintenanceView(maintenance);
+  if (maintenance.locked) {
+    const who = maintenanceLock.action ? `（action=${maintenanceLock.action}，pid=${maintenanceLock.pid ?? '未知'}）` : '（锁记录不可读）';
+    return {
+      at: new Date().toISOString(),
+      ok: false,
+      code: CODE.manual,
+      label: 'MANUAL',
+      deferred: true,
+      issues: [`维护任务占用中${who}：状态可能正在变化，门禁不出具可自动修复结论；等待结束后重跑 --gate。`],
+      detail: {
+        maintenanceLock,
+        integrity: null,
+        attest: null,
+        rearmMissing: null,
+        paused: [],
+        systemTierPending: null,
+        systemTierPatched: null,
+        budgetOver: [],
+        structBroken: null,
+        journalPending: null,
+      },
+      manifest: null,
+    };
+  }
   const integrity = integrityReport(BUILTIN_MANIFEST, {});
   const attest = attestAll();
   const rearm = rearmAll({ dryRun: true });
@@ -117,6 +155,7 @@ export function qualityGate() {
       budgetOver: budget.over,
       structBroken: struct.broken,
       journalPending: journal.count,
+      maintenanceLock,
     },
     manifest: manifestStats(),
   };

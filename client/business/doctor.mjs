@@ -30,6 +30,7 @@ import { journalState } from './journal.mjs';
 import { disabledLayers } from './layers.mjs';
 import { compareDoctorBaseline } from './doctor-baseline.mjs';
 import { hostConfigView } from './hostcfg.mjs';
+import { readMaintenanceLock } from './maintenance-lock.mjs';
 
 const CANARY = /超级破甲|自检破甲|SUPERARMOR|SuperArmorWB|super-armor/i;
 
@@ -242,6 +243,29 @@ function checkLock() {
     );
   }
   return finding('info', '守卫未锁定、无计分', `计分上限 ${cfg.strikeLimit} 次 / ${cfg.strikeWindowMin} 分钟`);
+}
+
+
+function checkMaintenanceLock() {
+  const lock = readMaintenanceLock();
+  if (lock.locked) {
+    const owner = lock.owner;
+    const who = owner ? `action=${owner.action}，pid=${owner.pid}，最近维护开始于 ${owner.createdAt}` : '锁记录不可读或字段损坏';
+    return finding(
+      'warn',
+      '维护任务占用中',
+      `${who}。${lock.error ? `锁记录原因：${lock.error.message || lock.error}` : ''}`.trim(),
+      '等待当前维护任务结束后重新运行 --doctor 与 --gate。',
+    );
+  }
+  if (lock.stale) {
+    return finding(
+      'info',
+      '发现陈旧维护锁',
+      `锁 ${lock.dir} 的持有进程已退出或 PID 已复用；下一次维护任务会先隔离回收，不需要手工删除。`,
+    );
+  }
+  return finding('info', '维护锁空闲', lock.dir);
 }
 
 
@@ -645,6 +669,7 @@ export async function runDoctor() {
     push('ledger', checkLedger());
     push('clock', checkClock());
     push('lock', checkLock());
+    push('maintenance-lock', checkMaintenanceLock());
     push('guard-config', checkGuardConfig());
     push('rules', checkRules());
     push('anchors', checkAnchors());
