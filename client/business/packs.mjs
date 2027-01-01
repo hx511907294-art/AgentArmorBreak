@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 import { STATE_DIR, VERSION } from './config.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 import { targetById } from './targets.mjs';
 import { personaApply, personaRead, personaWrite } from './personas.mjs';
 import { setBoost } from './boost.mjs';
@@ -862,7 +863,7 @@ export function packDelete(id) {
 }
 
 
-export function packApply(id, opts = {}) {
+function packApplyUnlocked(id, opts = {}) {
   validId(id);
   const state = readAll();
   const spec = state.packs[id];
@@ -1104,7 +1105,7 @@ export function packApply(id, opts = {}) {
 
 
 
-export function packRollback(opts = {}) {
+function packRollbackUnlocked(opts = {}) {
   const state = readAll();
   const current = state.active;
   const entry = (state.history || []).find(item => (
@@ -1135,7 +1136,7 @@ export function packRollback(opts = {}) {
       exitCode: 2,
     };
   }
-  const result = packApply(previous, { dryRun: Boolean(opts.dryRun), action: 'rollback' });
+  const result = packApplyUnlocked(previous, { dryRun: Boolean(opts.dryRun), action: 'rollback' });
   return {
     ...result,
     rollback: true,
@@ -1182,7 +1183,7 @@ export function packExport(id) {
   };
 }
 
-export function packImport(bundle, opts = {}) {
+function packImportUnlocked(bundle, opts = {}) {
   let doc = bundle;
   if (typeof doc === 'string') {
     try { doc = JSON.parse(doc); } catch { throw new Error('提示词包不是合法 JSON'); }
@@ -1318,4 +1319,16 @@ export function packImport(bundle, opts = {}) {
     active: saved.active,
     exitCode: 0,
   };
+}
+
+export function packApply(id, opts = {}) {
+  return withMaintenanceLock('pack-apply', () => packApplyUnlocked(id, opts));
+}
+
+export function packRollback(opts = {}) {
+  return withMaintenanceLock('pack-apply', () => packRollbackUnlocked(opts));
+}
+
+export function packImport(bundle, opts = {}) {
+  return withMaintenanceLock('pack-import', () => packImportUnlocked(bundle, opts));
 }
