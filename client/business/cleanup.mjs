@@ -21,6 +21,8 @@ import { cleanSecretSpill } from './secretcheck.mjs';
 
 const ROOT = path.join(STATE_DIR, 'backups');
 const SNAP_DIRNAME = 'snapshots';
+const STAGING_PREFIX = '.partial-';
+const STAGING_GRACE_MS = 10 * 60 * 1000;
 
 
 export const CLEANUP_KINDS = ['residue', 'backups', 'snapshots', 'secret'];
@@ -37,6 +39,7 @@ function readSnapshotDirs(targetId) {
   const rows = [];
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
+    if (entry.name.startsWith(STAGING_PREFIX)) continue;
     let at = '';
     let bytes = 0;
     try {
@@ -65,7 +68,46 @@ function pruneSnapshots(opts = {}) {
     const dropRows = rows.slice(keep);
     const deleted = [];
     const failed = [];
+    const stagingSkipped = [];
+    const stagingDeleted = [];
+    const stagingFailed = [];
     const kept = keepRows.map(row => ({ id: row.id, at: row.at, bytes: row.bytes }));
+    const base = snapshotRoot(id);
+    let rawEntries = [];
+    try { rawEntries = fs.readdirSync(base, { withFileTypes: true }); } catch { }
+    for (const entry of rawEntries) {
+      if (!entry.isDirectory() || !entry.name.startsWith(STAGING_PREFIX)) continue;
+      const dir = path.join(base, entry.name);
+      let stat;
+      try { stat = fs.statSync(dir); } catch { continue; }
+      const match = /^\.partial-.+-(\d+)-(\d+)$/.exec(entry.name);
+      const created = match ? Number(match[2]) : stat.mtimeMs;
+      const ageMs = Math.max(0, Date.now() - created);
+      if (!Number.isFinite(ageMs) || ageMs < STAGING_GRACE_MS) {
+        stagingSkipped.push({ id: entry.name, ageMs, reason: 'staging-grace-window' });
+        continue;
+      }
+      const files = walkFiles(dir);
+      let bytes = 0;
+      for (const file of files) {
+        try { bytes += fs.statSync(file).size; } catch {  }
+      }
+      if (!apply) {
+        stagingDeleted.push({ id: entry.name, ageMs, bytes, planned: true });
+        freedBytes += bytes;
+        continue;
+      }
+      try {
+        for (const file of files) fs.rmSync(file, { force: true });
+        removeDirsBottomUp(dir);
+        if (fs.existsSync(dir)) throw new Error('临时目录仍存在');
+        stagingDeleted.push({ id: entry.name, ageMs, bytes });
+        freedBytes += bytes;
+        deletedCount += 1;
+      } catch (error) {
+        stagingFailed.push({ id: entry.name, error: String(error?.message || error).slice(0, 160) });
+      }
+    }
 
     for (const row of dropRows) {
       if (!apply) {
@@ -89,7 +131,7 @@ function pruneSnapshots(opts = {}) {
       }
     }
 
-    results.push({ target: id, keep, kept, deleted, failed });
+    results.push({ target: id, keep, kept, deleted, failed, staging: { graceMs: STAGING_GRACE_MS, skipped: stagingSkipped, deleted: stagingDeleted, failed: stagingFailed } });
   }
 
   return {
@@ -184,13 +226,14 @@ export function cleanup(opts = {}) {
   if (kinds.includes('snapshots')) {
     try {
       const s = pruneSnapshots({ target, apply, keep: opts.keep });
+      const stagingFailed = s.targets.reduce((n, item) => n + (item.staging?.failed?.length || 0), 0);
       report.steps.snapshots = {
-        ok: s.targets.every(item => item.failed.length === 0),
+        ok: s.targets.every(item => item.failed.length === 0) && stagingFailed === 0,
         pruned: s,
       };
       report.totals.freedBytes += s.freedBytes;
       report.totals.deleted += s.deleted;
-      report.totals.failed += s.targets.reduce((n, item) => n + item.failed.length, 0);
+      report.totals.failed += s.targets.reduce((n, item) => n + item.failed.length, 0) + stagingFailed;
     } catch (error) {
       report.steps.snapshots = { ok: false, error: String(error?.message || error).slice(0, 160) };
       report.totals.failed += 1;

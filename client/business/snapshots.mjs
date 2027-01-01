@@ -55,6 +55,7 @@ function readIndexes(targetId) {
   const out = [];
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
+    if (entry.name.startsWith('.partial-')) continue;
     try {
       const index = JSON.parse(fs.readFileSync(path.join(base, entry.name, 'index.json'), 'utf8'));
       out.push({ ...index, dir: path.join(base, entry.name) });
