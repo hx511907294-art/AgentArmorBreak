@@ -18,6 +18,9 @@ import { resolveTargetFile } from './injector.mjs';
 import { TARGET_IDS, targetById } from './targets.mjs';
 import { journalState } from './journal.mjs';
 import { readMaintenanceLock } from './maintenance-lock.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { STATE_DIR } from './config.mjs';
 
 const CODE = Object.freeze({
   ok: 0,
@@ -56,6 +59,26 @@ function structReport() {
   return { broken, bad };
 }
 
+function staleSnapshotStaging() {
+  const graceMs = 10 * 60 * 1000;
+  let stale = 0;
+  for (const id of TARGET_IDS) {
+    const base = path.join(STATE_DIR, 'backups', id, 'snapshots');
+    let entries = [];
+    try { entries = fs.readdirSync(base, { withFileTypes: true }); } catch { continue; }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !entry.name.startsWith('.partial-')) continue;
+      let stat;
+      try { stat = fs.statSync(path.join(base, entry.name)); } catch { continue; }
+      const match = /^\.partial-.+-(\d+)-(\d+)$/.exec(entry.name);
+      const created = match ? Number(match[2]) : stat.mtimeMs;
+      const ageMs = Math.max(0, Date.now() - created);
+      if (Number.isFinite(ageMs) && ageMs >= graceMs) stale += 1;
+    }
+  }
+  return stale;
+}
+
 export function qualityGate() {
   const maintenance = readMaintenanceLock();
   const maintenanceLock = maintenanceView(maintenance);
@@ -77,6 +100,7 @@ export function qualityGate() {
         systemTierPending: null,
         systemTierPatched: null,
         systemTierBlocked: null,
+        snapshotStagingStale: null,
         budgetOver: [],
         structBroken: null,
         journalPending: null,
@@ -145,6 +169,12 @@ export function qualityGate() {
     issues.push(`写入日志有 ${journal.count} 条未收尾，执行 --recover --yes 可收尾`);
   }
 
+  const staleStaging = staleSnapshotStaging();
+  if (staleStaging > 0) {
+    code = Math.max(code, CODE.fixable);
+    issues.push(`发现 ${staleStaging} 个陈旧快照临时目录，先 --cleanup --kinds snapshots 预览，确认后 --yes 清理`);
+  }
+
   return {
     at: new Date().toISOString(),
     ok: code === CODE.ok,
@@ -159,6 +189,7 @@ export function qualityGate() {
       systemTierPending: tier.totals.pending,
       systemTierPatched: tier.totals.patched,
       systemTierBlocked: tierBlocked,
+      snapshotStagingStale: staleStaging,
       budgetOver: budget.over,
       structBroken: struct.broken,
       journalPending: journal.count,
