@@ -63,7 +63,7 @@ function readIndexes(targetId) {
   return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
-export function createSnapshot(targetId = 'wb', label = '') {
+function createSnapshotUnlocked(targetId = 'wb', label = '') {
   const target = targetById(targetId);
   const map = absoluteMap(target);
   let passport;
@@ -103,6 +103,10 @@ export function createSnapshot(targetId = 'wb', label = '') {
     return { ok: false, id, error: String(error?.message || error).slice(0, 160) };
   }
   return { ok: true, target: target.id, id, dir, label: index.label, bytes, count: files.length, skipped };
+}
+
+export function createSnapshot(targetId = 'wb', label = '') {
+  return withMaintenanceLock('snapshot-create', () => createSnapshotUnlocked(targetId, label));
 }
 
 export function listSnapshots(targetId = null) {
