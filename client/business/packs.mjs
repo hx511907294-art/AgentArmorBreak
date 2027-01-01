@@ -838,7 +838,7 @@ export function packTransactionsExport(filters = {}) {
   };
 }
 
-export function packSave(id, spec = {}) {
+function packSaveUnlocked(id, spec = {}) {
   validId(id);
   const normalized = normalizeSpec(spec);
   const state = readAll();
@@ -847,7 +847,7 @@ export function packSave(id, spec = {}) {
   return { ...packList(), saved: id };
 }
 
-export function packDelete(id) {
+function packDeleteUnlocked(id) {
   validId(id);
   const state = readAll();
   if (!state.packs[id]) throw new Error(`提示词包不存在：${id}`);
@@ -1331,4 +1331,12 @@ export function packRollback(opts = {}) {
 
 export function packImport(bundle, opts = {}) {
   return withMaintenanceLock('pack-import', () => packImportUnlocked(bundle, opts));
+}
+
+export function packSave(id, spec = {}) {
+  return withMaintenanceLock('pack-library', () => packSaveUnlocked(id, spec));
+}
+
+export function packDelete(id) {
+  return withMaintenanceLock('pack-library', () => packDeleteUnlocked(id));
 }
