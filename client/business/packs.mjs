@@ -56,7 +56,7 @@ function readRecoveryPolicy() {
   };
 }
 
-export function recoveryArchivePolicySet(opts = {}) {
+export function recoveryArchivePolicySetUnlocked(opts = {}) {
   const current = readRecoveryPolicy();
   const hasKeep = opts.keepBatches !== undefined && opts.keepBatches !== null && opts.keepBatches !== '';
   const hasBytes = opts.maxBytes !== undefined && opts.maxBytes !== null && opts.maxBytes !== '';
@@ -437,7 +437,7 @@ export function recoveryStatus() {
 
 
 
-export function packRecoveryLog(opts = {}) {
+function packRecoveryLogUnlocked(opts = {}) {
   const { doc, error } = readRecoveryDocument();
   const retryLog = doc && Array.isArray(doc.retryLog) ? doc.retryLog : [];
   const result = {
@@ -1351,4 +1351,13 @@ export function packRecoveryRetry(opts = {}) {
 
 export function packRecoveryArchiveClean(opts = {}) {
   return withMaintenanceLock('pack-recovery-archive', () => packRecoveryArchiveCleanUnlocked(opts));
+}
+
+export function recoveryArchivePolicySet(opts = {}) {
+  return withMaintenanceLock('pack-recovery-policy', () => recoveryArchivePolicySetUnlocked(opts));
+}
+
+export function packRecoveryLog(opts = {}) {
+  if (!opts.exportPath) return packRecoveryLogUnlocked(opts);
+  return withMaintenanceLock('pack-recovery-log-export', () => packRecoveryLogUnlocked(opts));
 }

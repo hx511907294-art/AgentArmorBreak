@@ -11,7 +11,7 @@ import crypto from 'node:crypto';
 
 import { VERSION } from './config.mjs';
 import { defenseConfig, setDefensePolicy, setDefenseRule, setDefenseMax } from './defense.mjs';
-import { recoveryArchivePolicy, recoveryArchivePolicySet } from './packs.mjs';
+import { recoveryArchivePolicy, recoveryArchivePolicySetUnlocked } from './packs.mjs';
 import { secretDeepDefault, setSecretDeepDefault } from './secretcheck.mjs';
 import { scopesState, scopesRestore } from './scopes.mjs';
 import { readPinState, pinsRestore, normalizePlacement, PLACEMENTS } from './anchor-pins.mjs';
@@ -456,7 +456,7 @@ export function applySections(sections, opts = {}) {
   if (sections.recoveryPolicy) {
     try {
       failIf('recoveryPolicy', 'injected recoveryPolicy failure');
-      recoveryArchivePolicySet({ keepBatches: sections.recoveryPolicy.keepBatches, maxBytes: sections.recoveryPolicy.maxBytes });
+      recoveryArchivePolicySetUnlocked({ keepBatches: sections.recoveryPolicy.keepBatches, maxBytes: sections.recoveryPolicy.maxBytes });
       results.push({ section: 'recoveryPolicy', key: 'keep/maxBytes', ok: true });
     } catch (error) { results.push({ section: 'recoveryPolicy', key: 'keep/maxBytes', ok: false, error: String(error?.message || error) }); }
   }
