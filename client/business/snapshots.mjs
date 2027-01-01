@@ -63,14 +63,27 @@ function readIndexes(targetId) {
   return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
 
-function createSnapshotUnlocked(targetId = 'wb', label = '') {
+function createSnapshotUnlocked(targetId = 'wb', label = '', opts = {}) {
   const target = targetById(targetId);
   const map = absoluteMap(target);
   let passport;
   try { passport = passportState(target.id); } catch { passport = { files: [] }; }
 
-  const id = snapStamp();
-  const dir = path.join(snapshotRoot(target.id), id);
+  const root = snapshotRoot(target.id);
+  const baseId = snapStamp();
+  let id = baseId;
+  let dir = path.join(root, id);
+  for (let suffix = 2; fs.existsSync(dir); suffix += 1) {
+    id = `${baseId}-${suffix}`;
+    dir = path.join(root, id);
+  }
+  const staging = path.join(root, `.partial-${id}-${process.pid}-${Date.now()}`);
+  const io = {
+    mkdirSync: opts._mkdirSync || fs.mkdirSync,
+    writeFileSync: opts._writeFileSync || fs.writeFileSync,
+    renameSync: opts._renameSync || fs.renameSync,
+  };
+  const cleanup = () => { try { fs.rmSync(staging, { recursive: true, force: true }); } catch {  } };
   const files = [];
   let bytes = 0;
   let skipped = 0;
@@ -83,9 +96,10 @@ function createSnapshotUnlocked(targetId = 'wb', label = '') {
     try { content = fs.readFileSync(abs); } catch { skipped += 1; continue; }
     const name = logical.replace(/[^\w.-]+/g, '_');
     try {
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, name), content, { mode: 0o600 });
+      io.mkdirSync(staging, { recursive: true, mode: 0o700 });
+      io.writeFileSync(path.join(staging, name), content, { mode: 0o600 });
     } catch (error) {
+      cleanup();
       return { ok: false, id, error: String(error?.message || error).slice(0, 160) };
     }
     files.push({ rel: logical, name, sha256: sha256(content), size: content.length });
@@ -93,20 +107,24 @@ function createSnapshotUnlocked(targetId = 'wb', label = '') {
   }
 
   if (!files.length) {
+    cleanup();
     return { ok: false, target: target.id, id, reason: '没有可快照的已注入文件（先注入再拍快照）' };
   }
 
   const index = { id, target: target.id, label: label || '', at: new Date().toISOString(), bytes, files };
   try {
-    fs.writeFileSync(path.join(dir, 'index.json'), `${JSON.stringify(index, null, 2)}\n`, 'utf8');
+    io.mkdirSync(staging, { recursive: true, mode: 0o700 });
+    io.writeFileSync(path.join(staging, 'index.json'), `${JSON.stringify(index, null, 2)}\n`, 'utf8');
+    io.renameSync(staging, dir);
   } catch (error) {
+    cleanup();
     return { ok: false, id, error: String(error?.message || error).slice(0, 160) };
   }
   return { ok: true, target: target.id, id, dir, label: index.label, bytes, count: files.length, skipped };
 }
 
-export function createSnapshot(targetId = 'wb', label = '') {
-  return withMaintenanceLock('snapshot-create', () => createSnapshotUnlocked(targetId, label));
+export function createSnapshot(targetId = 'wb', label = '', opts = {}) {
+  return withMaintenanceLock('snapshot-create', () => createSnapshotUnlocked(targetId, label, opts));
 }
 
 export function listSnapshots(targetId = null) {
