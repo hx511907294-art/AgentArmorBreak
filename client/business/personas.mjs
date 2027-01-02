@@ -279,7 +279,7 @@ function atomicExport(file, body) {
   return Buffer.byteLength(body, 'utf8');
 }
 
-export function personaManifest(opts = {}) {
+function personaManifestUnlocked(opts = {}) {
   ensure();
   const meta = readMeta();
   const idFilter = Array.isArray(opts.ids) && opts.ids.length ? new Set(opts.ids.filter(id => ID_RE.test(String(id)))) : null;
@@ -408,4 +408,9 @@ export function personaUnpin(id) {
 
 export function personaDelete(id) {
   return withMaintenanceLock('persona-library', () => personaDeleteUnlocked(id));
+}
+
+export function personaManifest(opts = {}) {
+  if (!opts.exportPath) return personaManifestUnlocked(opts);
+  return withMaintenanceLock('persona-export', () => personaManifestUnlocked(opts));
 }
