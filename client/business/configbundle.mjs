@@ -14,7 +14,7 @@ import { defenseConfig, setDefensePolicyUnlocked, setDefenseRuleUnlocked, setDef
 import { recoveryArchivePolicy, recoveryArchivePolicySetUnlocked } from './packs.mjs';
 import { secretDeepDefault, setSecretDeepDefault } from './secretcheck.mjs';
 import { scopesState, scopesRestoreUnlocked } from './scopes.mjs';
-import { readPinState, pinsRestore, normalizePlacement, PLACEMENTS } from './anchor-pins.mjs';
+import { readPinState, pinsRestoreUnlocked, normalizePlacement, PLACEMENTS } from './anchor-pins.mjs';
 import { layersState, layersRestoreUnlocked } from './layers.mjs';
 import { pauseStateSnapshot, pausesRestoreUnlocked } from './pause-state.mjs';
 import { boostStateSnapshot, boostRestoreUnlocked } from './boost.mjs';
@@ -469,7 +469,7 @@ export function applySections(sections, opts = {}) {
     catch (error) { results.push({ section: 'scopes', key: 'active+presets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.anchorPins) {
-    try { failIf('anchorPins', 'injected anchorPins failure'); pinsRestore(sections.anchorPins); results.push({ section: 'anchorPins', key: 'targets', ok: true }); }
+    try { failIf('anchorPins', 'injected anchorPins failure'); pinsRestoreUnlocked(sections.anchorPins); results.push({ section: 'anchorPins', key: 'targets', ok: true }); }
     catch (error) { results.push({ section: 'anchorPins', key: 'targets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.layers) {

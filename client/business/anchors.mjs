@@ -13,7 +13,8 @@ import {
   stripManagedBlock, stripMirrorBlock, targetById,
 } from './targets.mjs';
 import { passportEntries, resolveTargetFile, updatePassportAnchor } from './injector.mjs';
-import { dropPin, dropPins, normalizePlacement, pinsOf, setPin } from './anchor-pins.mjs';
+import { dropPinUnlocked, dropPinsUnlocked, normalizePlacement, pinsOf, setPinUnlocked } from './anchor-pins.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const BACKUP_DIR = path.join(STATE_DIR, 'backups');
 const CANARY = /超级破甲|自检破甲|SUPERARMOR|SuperArmorWB|super-armor/i;
@@ -293,7 +294,7 @@ export function anchorPinState(targetId = 'wb') {
 
 
 
-export function reanchor(opts = {}) {
+function reanchorUnlocked(opts = {}) {
   const target = targetById(opts.target || 'wb');
   const apply = Boolean(opts.apply);
   const reset = opts.placement === 'reset';
@@ -342,8 +343,8 @@ export function reanchor(opts = {}) {
         const temp = `${file}.tmp-${process.pid}-${Date.now()}`;
         fs.writeFileSync(temp, next, { encoding: 'utf8', mode: 0o600 });
         fs.renameSync(temp, file);
-        if (reset) dropPin(target.id, relFull);
-        else setPin(target.id, relFull, mode, { line, source: 'reanchor' });
+        if (reset) dropPinUnlocked(target.id, relFull);
+        else setPinUnlocked(target.id, relFull, mode, { line, source: 'reanchor' });
         updatePassportAnchor(target.id, relFull, { anchorKind: 'replace', anchorLine: line });
         plans.push(plan);
       } catch (error) {
@@ -352,7 +353,7 @@ export function reanchor(opts = {}) {
     }
   }
 
-  if (apply && reset && !only) dropPins(target.id);
+  if (apply && reset && !only) dropPinsUnlocked(target.id);
 
   return {
     target: target.id,
@@ -365,4 +366,8 @@ export function reanchor(opts = {}) {
     skipped,
     pins: anchorPinState(target.id).pins,
   };
+}
+
+export function reanchor(opts = {}) {
+  return withMaintenanceLock('anchor-pins', () => reanchorUnlocked(opts));
 }

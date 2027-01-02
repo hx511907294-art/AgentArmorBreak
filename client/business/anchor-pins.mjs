@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { STATE_DIR } from './config.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const STATE_FILE = path.join(STATE_DIR, 'anchors.json');
 export const PLACEMENTS = ['tail', 'head'];
@@ -60,7 +61,7 @@ export function pinsOf(targetId = 'wb') {
     .sort((a, b) => a.rel.localeCompare(b.rel));
 }
 
-export function setPin(targetId, relFull, placement, meta = {}) {
+export function setPinUnlocked(targetId, relFull, placement, meta = {}) {
   const state = readPinState();
   const bucket = state.targets[targetId] || { overrides: {} };
   bucket.overrides = bucket.overrides && typeof bucket.overrides === 'object' ? bucket.overrides : {};
@@ -75,7 +76,7 @@ export function setPin(targetId, relFull, placement, meta = {}) {
   return bucket.overrides[relFull];
 }
 
-export function dropPin(targetId, relFull) {
+export function dropPinUnlocked(targetId, relFull) {
   const state = readPinState();
   const overrides = state.targets[targetId]?.overrides;
   if (!overrides || !overrides[relFull]) return false;
@@ -85,7 +86,7 @@ export function dropPin(targetId, relFull) {
   return true;
 }
 
-export function dropPins(targetId = 'wb') {
+export function dropPinsUnlocked(targetId = 'wb') {
   const state = readPinState();
   const had = Object.keys(state.targets[targetId]?.overrides || {}).length;
   delete state.targets[targetId];
@@ -93,7 +94,7 @@ export function dropPins(targetId = 'wb') {
   return had;
 }
 
-export function pinsRestore(input) {
+export function pinsRestoreUnlocked(input) {
   const state = { targets: {} };
   for (const [tid, bucket] of Object.entries(input?.targets || {})) {
     const overrides = {};
@@ -110,4 +111,20 @@ export function pinsRestore(input) {
   }
   writePinState(state);
   return { targets: state.targets };
+}
+
+export function setPin(targetId, relFull, placement, meta = {}) {
+  return withMaintenanceLock('anchor-pins', () => setPinUnlocked(targetId, relFull, placement, meta));
+}
+
+export function dropPin(targetId, relFull) {
+  return withMaintenanceLock('anchor-pins', () => dropPinUnlocked(targetId, relFull));
+}
+
+export function dropPins(targetId = 'wb') {
+  return withMaintenanceLock('anchor-pins', () => dropPinsUnlocked(targetId));
+}
+
+export function pinsRestore(input) {
+  return withMaintenanceLock('anchor-pins', () => pinsRestoreUnlocked(input));
 }
