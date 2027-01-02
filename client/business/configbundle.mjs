@@ -17,7 +17,7 @@ import { scopesState, scopesRestoreUnlocked } from './scopes.mjs';
 import { readPinState, pinsRestore, normalizePlacement, PLACEMENTS } from './anchor-pins.mjs';
 import { layersState, layersRestoreUnlocked } from './layers.mjs';
 import { pauseStateSnapshot, pausesRestoreUnlocked } from './pause-state.mjs';
-import { boostStateSnapshot, boostRestore } from './boost.mjs';
+import { boostStateSnapshot, boostRestoreUnlocked } from './boost.mjs';
 import { mirrorStateSnapshot, mirrorRestore } from './mirror.mjs';
 import { accountsStateSnapshot, accountsRestore } from './accounts.mjs';
 import { gatewayStateSnapshot, gatewayRestore, normalizeGatewaySection } from './gateway.mjs';
@@ -481,7 +481,7 @@ export function applySections(sections, opts = {}) {
     catch (error) { results.push({ section: 'pause', key: 'targets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.boost) {
-    try { failIf('boost', 'injected boost failure'); boostRestore(sections.boost); results.push({ section: 'boost', key: 'targets', ok: true }); }
+    try { failIf('boost', 'injected boost failure'); boostRestoreUnlocked(sections.boost); results.push({ section: 'boost', key: 'targets', ok: true }); }
     catch (error) { results.push({ section: 'boost', key: 'targets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.mirror) {

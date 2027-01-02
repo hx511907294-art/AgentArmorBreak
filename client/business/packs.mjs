@@ -9,7 +9,7 @@ import { STATE_DIR, VERSION } from './config.mjs';
 import { withMaintenanceLock } from './maintenance-lock.mjs';
 import { targetById } from './targets.mjs';
 import { personaApply, personaRead, personaWrite } from './personas.mjs';
-import { setBoost } from './boost.mjs';
+import { setBoostUnlocked } from './boost.mjs';
 import { assertTargetInScope } from './scopes.mjs';
 import { resolveTargetFile } from './injector.mjs';
 
@@ -910,7 +910,7 @@ function packApplyUnlocked(id, opts = {}) {
       };
     }
   }
-  const boostWriter = typeof opts.boostWriter === 'function' ? opts.boostWriter : setBoost;
+    const boostWriter = typeof opts.boostWriter === 'function' ? opts.boostWriter : setBoostUnlocked;
 
   let personaResult = null;
   let boostResult = null;

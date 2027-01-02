@@ -15,6 +15,7 @@ import { WBPS_BLOCK_RE, WBPS_BEGIN, WBPS_END, targetById } from './targets.mjs';
 import { recordRewrite } from './manifest.mjs';
 import { isPaused } from './pause-state.mjs';
 import { assertTargetInScope } from './scopes.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const STATE_FILE = path.join(STATE_DIR, 'boost.json');
 const BACKUP_DIR = path.join(STATE_DIR, 'backups');
@@ -60,7 +61,7 @@ function setBoostState(targetId, enabled) {
   fs.renameSync(temp, STATE_FILE);
 }
 
-export function clearBoost(targetId) {
+export function clearBoostUnlocked(targetId) {
   const had = boostEnabled(targetId);
   if (had) setBoostState(targetId, false);
   return had;
@@ -80,7 +81,7 @@ export function boostStateSnapshot() {
 
 
 
-export function boostRestore(snapshot) {
+export function boostRestoreUnlocked(snapshot) {
   const next = { targets: {} };
   const targets = snapshot && typeof snapshot === 'object' ? (snapshot.targets || {}) : {};
   for (const [id, entry] of Object.entries(targets)) {
@@ -212,7 +213,7 @@ export function boostState(targetId = 'wb') {
 
 
 
-export function setBoost(targetId = 'wb', enabled, opts = {}) {
+export function setBoostUnlocked(targetId = 'wb', enabled, opts = {}) {
   const target = targetById(targetId);
   assertTargetInScope(target.id);
   const apply = Boolean(opts.apply);
@@ -306,4 +307,16 @@ export function setBoost(targetId = 'wb', enabled, opts = {}) {
       : '演练结果：确认无误后加 --yes 再执行一次。',
     state,
   };
+}
+
+export function clearBoost(targetId) {
+  return withMaintenanceLock('boost-state', () => clearBoostUnlocked(targetId));
+}
+
+export function boostRestore(snapshot) {
+  return withMaintenanceLock('boost-state', () => boostRestoreUnlocked(snapshot));
+}
+
+export function setBoost(targetId = 'wb', enabled, opts = {}) {
+  return withMaintenanceLock('boost-state', () => setBoostUnlocked(targetId, enabled, opts));
 }
