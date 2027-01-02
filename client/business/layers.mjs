@@ -8,6 +8,7 @@ import path from 'node:path';
 
 import { STATE_DIR } from './config.mjs';
 import { targetById } from './targets.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const STATE_FILE = path.join(STATE_DIR, 'layers.json');
 
@@ -68,7 +69,7 @@ export function layerToggleState(targetId = 'wb') {
   };
 }
 
-export function setLayerEnabled(targetId, layerId, enabled) {
+export function setLayerEnabledUnlocked(targetId, layerId, enabled) {
   const target = targetById(targetId);
   const meta = target.layers.find(item => item.id === layerId);
   if (!meta) throw new Error(`未知注入层：${layerId}`);
@@ -92,7 +93,7 @@ export function setLayerEnabled(targetId, layerId, enabled) {
   return { ...layerToggleState(target.id), changed: meta.id, changedTo: Boolean(enabled) };
 }
 
-export function resetLayers(targetId = 'wb') {
+export function resetLayersUnlocked(targetId = 'wb') {
   const target = targetById(targetId);
   const state = readAll();
   const had = Boolean(state.targets[target.id]);
@@ -119,7 +120,7 @@ export function layersState() {
   return { targets };
 }
 
-export function layersRestore(input) {
+export function layersRestoreUnlocked(input) {
   const state = { targets: {} };
   for (const [tid, entry] of Object.entries(input?.targets || {})) {
     try {
@@ -135,4 +136,16 @@ export function layersRestore(input) {
   }
   writeAll(state);
   return { targets: state.targets };
+}
+
+export function setLayerEnabled(targetId, layerId, enabled) {
+  return withMaintenanceLock('layer-config', () => setLayerEnabledUnlocked(targetId, layerId, enabled));
+}
+
+export function resetLayers(targetId = 'wb') {
+  return withMaintenanceLock('layer-config', () => resetLayersUnlocked(targetId));
+}
+
+export function layersRestore(input) {
+  return withMaintenanceLock('layer-config', () => layersRestoreUnlocked(input));
 }
