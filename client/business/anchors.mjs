@@ -212,7 +212,7 @@ function snapshot(target, relFull, file) {
   }
 }
 
-export function repairAnchors(opts = {}) {
+function repairAnchorsUnlocked(opts = {}) {
   const target = targetById(opts.target || 'wb');
   const apply = Boolean(opts.apply);
   const diagnosis = diagnoseAnchors(target.id);
@@ -370,4 +370,8 @@ function reanchorUnlocked(opts = {}) {
 
 export function reanchor(opts = {}) {
   return withMaintenanceLock('anchor-pins', () => reanchorUnlocked(opts));
+}
+
+export function repairAnchors(opts = {}) {
+  return withMaintenanceLock('anchor-repair', () => repairAnchorsUnlocked(opts));
 }
