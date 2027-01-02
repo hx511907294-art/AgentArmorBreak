@@ -216,7 +216,7 @@ export function personaDeleteUnlocked(id) {
 }
 
 
-export function personaApply(id, opts = {}) {
+export function personaApplyUnlocked(id, opts = {}) {
   const { text } = personaRead(id);
   const dryRun = Boolean(opts.dryRun);
   const ids = Array.isArray(opts.targets) && opts.targets.length ? opts.targets : TARGET_IDS;
@@ -413,4 +413,8 @@ export function personaDelete(id) {
 export function personaManifest(opts = {}) {
   if (!opts.exportPath) return personaManifestUnlocked(opts);
   return withMaintenanceLock('persona-export', () => personaManifestUnlocked(opts));
+}
+
+export function personaApply(id, opts = {}) {
+  return withMaintenanceLock('persona-apply', () => personaApplyUnlocked(id, opts));
 }

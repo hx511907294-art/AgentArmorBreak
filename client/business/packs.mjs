@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { STATE_DIR, VERSION } from './config.mjs';
 import { withMaintenanceLock } from './maintenance-lock.mjs';
 import { targetById } from './targets.mjs';
-import { personaApply, personaRead, personaWriteUnlocked } from './personas.mjs';
+import { personaApplyUnlocked, personaRead, personaWriteUnlocked } from './personas.mjs';
 import { setBoostUnlocked } from './boost.mjs';
 import { assertTargetInScope } from './scopes.mjs';
 import { resolveTargetFile } from './injector.mjs';
@@ -971,7 +971,7 @@ function packApplyUnlocked(id, opts = {}) {
   try {
     if (spec.persona) {
       try {
-        personaResult = personaApply(spec.persona, { dryRun, targets: [target] });
+        personaResult = personaApplyUnlocked(spec.persona, { dryRun, targets: [target] });
       } catch (error) {
         return fail({
           persona: { success: false, error: String(error?.message || error).slice(0, 200) },
