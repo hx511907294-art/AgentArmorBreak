@@ -12,6 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { STATE_DIR, VERSION } from './config.mjs';
 import { IS_SEA, exePath } from '../runtime.mjs';
 import { targetById } from './targets.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const CHILD_TIMEOUT_MS = 60000;
 const BLOCK_BEGIN = '[[wbps:begin]]';
@@ -105,7 +106,7 @@ function countBlocks(files) {
   return count;
 }
 
-export function runAcceptance(opts = {}) {
+function runAcceptanceUnlocked(opts = {}) {
   const started = Date.now();
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'saw-acceptance-'));
   const cases = [];
@@ -246,4 +247,8 @@ export function runAcceptance(opts = {}) {
     }
   }
   return result;
+}
+
+export function runAcceptance(opts = {}) {
+  return withMaintenanceLock('acceptance-run', () => runAcceptanceUnlocked(opts));
 }

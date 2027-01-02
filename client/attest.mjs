@@ -2,7 +2,7 @@
 
 export const BUILTIN_MANIFEST = {
   "client/antidebug.mjs": "2857cd90cff1c4a6ab97bb6b932ab9e27bb8f42cafb546527b15a06f7d88ec3f",
-  "client/business/acceptance.mjs": "d036be5b27bbb438daf78a6c275035eaa2cff8e6b21154dfd8c265bb9589524c",
+  "client/business/acceptance.mjs": "0765d5b01223c7c2e51c7f5bd8789ce732c92eb3310e4250c11157a5eb474b94",
   "client/business/accounts.mjs": "6db7083047e5eb2da80a93775f5ca894f0bbbaf337dafa592fe251a4e5a06937",
   "client/business/anchor-pins.mjs": "5ab0c4e3b13e3ff8aa6bd0a553d0b92113240572f0f15d51328e29a6325b1b67",
   "client/business/anchors.mjs": "67c057428ec8ebc1b2518e3551bf3656aeb3f2d54feac3ab2cfcd571735387aa",
@@ -14,7 +14,7 @@ export const BUILTIN_MANIFEST = {
   "client/business/budget.mjs": "c75618501fe94af0a16959cc4f63c181093e9277eb79aaf1f26d48aae63fe777",
   "client/business/bus.mjs": "25ec6e5f4353f2b00d40796a5de5189a69ac9655df80465b2349af5891d23959",
   "client/business/cleanup.mjs": "1b3522173fcbec6436c1399c6d500cd0ff8519b1965d8425f409a5d339c0a230",
-  "client/business/config.mjs": "1480f025dedc4f70996fc861242a1fb52a326156101a39a980dd0d967182dbc2",
+  "client/business/config.mjs": "5795cb8446af5c1b91a4bcec4e90a9a72271e1b6be55a30edf01c36f717e9053",
   "client/business/configbundle.mjs": "ddb8cc5a6ff7fea853f2f65638321174f91ade03d6a3176556aaad2566a76c37",
   "client/business/control.mjs": "02601a34a74fda0b1021583014f7faf2c374bc56c675cb13eccb3bc4fb8bd1eb",
   "client/business/defense.mjs": "1336f4432acf49c928303cb418b4ce5b8bc39b029f5d3858aaaed5c283a9343a",
