@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import { VERSION } from './config.mjs';
 import { defenseConfig, setDefensePolicyUnlocked, setDefenseRuleUnlocked, setDefenseMaxUnlocked } from './defense.mjs';
 import { recoveryArchivePolicy, recoveryArchivePolicySetUnlocked } from './packs.mjs';
-import { secretDeepDefault, setSecretDeepDefault } from './secretcheck.mjs';
+import { secretDeepDefault, setSecretDeepDefaultUnlocked } from './secretcheck.mjs';
 import { scopesState, scopesRestoreUnlocked } from './scopes.mjs';
 import { readPinState, pinsRestoreUnlocked, normalizePlacement, PLACEMENTS } from './anchor-pins.mjs';
 import { layersState, layersRestoreUnlocked } from './layers.mjs';
@@ -461,7 +461,7 @@ export function applySections(sections, opts = {}) {
     } catch (error) { results.push({ section: 'recoveryPolicy', key: 'keep/maxBytes', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.secretDeep) {
-    try { failIf('secretDeep', 'injected secretDeep failure'); setSecretDeepDefault(sections.secretDeep.deepDefault); results.push({ section: 'secretDeep', key: 'deepDefault', ok: true }); }
+    try { failIf('secretDeep', 'injected secretDeep failure'); setSecretDeepDefaultUnlocked(sections.secretDeep.deepDefault); results.push({ section: 'secretDeep', key: 'deepDefault', ok: true }); }
     catch (error) { results.push({ section: 'secretDeep', key: 'deepDefault', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.scopes) {

@@ -17,7 +17,7 @@ import { STATE_DIR } from './config.mjs';
 import { TARGET_IDS, targetById } from './targets.mjs';
 import { purgeResidue } from './residue.mjs';
 import { pruneBackups, dedupeBackups } from './backups.mjs';
-import { cleanSecretSpill } from './secretcheck.mjs';
+import { cleanSecretSpillUnlocked } from './secretcheck.mjs';
 import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const ROOT = path.join(STATE_DIR, 'backups');
@@ -243,7 +243,7 @@ function cleanupUnlocked(opts = {}) {
 
   if (kinds.includes('secret')) {
     try {
-      const c = cleanSecretSpill({ apply });
+      const c = cleanSecretSpillUnlocked({ apply });
       report.steps.secret = {
         ok: !(c.failed && c.failed.length),
         cleaned: c,

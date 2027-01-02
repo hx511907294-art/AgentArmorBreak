@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 
 import { STATE_DIR, WORKBUDDY_HOME } from './config.mjs';
 import { findSecrets, summarizeSecrets } from './redact.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const SPILL_NAME_RE = /^acc-product-config-v[0-9]+-.*\.json$/i;
 const MAX_SPILL_BYTES = 4 * 1024 * 1024;
@@ -41,7 +42,7 @@ export function secretDeepDefault() {
   };
 }
 
-export function setSecretDeepDefault(enabled) {
+export function setSecretDeepDefaultUnlocked(enabled) {
   const flag = Boolean(enabled);
   const previous = readSettings().deepDefault;
   fs.mkdirSync(path.dirname(SETTINGS_FILE), { recursive: true });
@@ -242,7 +243,7 @@ function moveFile(from, to) {
   }
 }
 
-export function cleanSecretSpill(opts = {}) {
+export function cleanSecretSpillUnlocked(opts = {}) {
   const home = path.resolve(opts.home || WORKBUDDY_HOME);
   const apply = Boolean(opts.apply);
   const report = scanSecretLeaks({ home, deep: false });
@@ -318,4 +319,12 @@ export function cleanSecretSpill(opts = {}) {
     remainingHits: afterOpen.reduce((sum, item) => sum + item.hits, 0),
     hint: '快照已挪进隔离目录（原文件名与 sha256 记在 manifest.json），需要时可原样搬回。',
   };
+}
+
+export function setSecretDeepDefault(enabled) {
+  return withMaintenanceLock('secretcheck-settings', () => setSecretDeepDefaultUnlocked(enabled));
+}
+
+export function cleanSecretSpill(opts = {}) {
+  return withMaintenanceLock('secret-spill-clean', () => cleanSecretSpillUnlocked(opts));
 }
