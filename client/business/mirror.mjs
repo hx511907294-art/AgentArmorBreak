@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { STATE_DIR } from './config.mjs';
 import { MIRROR_RE, WBPS_BLOCK_RE, targetById } from './targets.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const STATE_FILE = path.join(STATE_DIR, 'mirror.json');
 
@@ -131,7 +132,7 @@ export function mirrorState(targetId = 'wb') {
   };
 }
 
-export function setMirror(targetId = 'wb', enabled, opts = {}) {
+export function setMirrorUnlocked(targetId = 'wb', enabled, opts = {}) {
   const target = targetById(targetId);
   const apply = Boolean(opts.apply);
   const before = mirrorEnabled(target.id);
@@ -157,9 +158,9 @@ export function setMirror(targetId = 'wb', enabled, opts = {}) {
   };
 }
 
-export function clearMirror(targetId = 'wb') {
+export function clearMirrorUnlocked(targetId = 'wb') {
   const had = mirrorEnabled(targetId);
-  if (had) setMirror(targetId, false, { apply: true });
+  if (had) setMirrorUnlocked(targetId, false, { apply: true });
   return had;
 }
 
@@ -181,7 +182,7 @@ export function mirrorStateSnapshot() {
 
 
 
-export function mirrorRestore(snapshot) {
+export function mirrorRestoreUnlocked(snapshot) {
   const next = { targets: {} };
   const targets = snapshot && typeof snapshot === 'object' ? (snapshot.targets || {}) : {};
   for (const [id, entry] of Object.entries(targets)) {
@@ -193,4 +194,16 @@ export function mirrorRestore(snapshot) {
   }
   writeAll(next);
   return mirrorStateSnapshot();
+}
+
+export function setMirror(targetId = 'wb', enabled, opts = {}) {
+  return withMaintenanceLock('mirror-state', () => setMirrorUnlocked(targetId, enabled, opts));
+}
+
+export function clearMirror(targetId = 'wb') {
+  return withMaintenanceLock('mirror-state', () => clearMirrorUnlocked(targetId));
+}
+
+export function mirrorRestore(snapshot) {
+  return withMaintenanceLock('mirror-state', () => mirrorRestoreUnlocked(snapshot));
 }

@@ -15,7 +15,7 @@ import { purgeResidue, scanResidue } from './residue.mjs';
 import { evaluateProcessGate } from './procgate.mjs';
 import { clearPauseUnlocked } from './pause-state.mjs';
 import { clearBoostUnlocked } from './boost.mjs';
-import { clearMirror } from './mirror.mjs';
+import { clearMirrorUnlocked } from './mirror.mjs';
 import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 function purgeOnce(targetId, apply) {
@@ -77,7 +77,7 @@ function uninstallTargetUnlocked(targetId = 'wb', opts = {}) {
   if (apply) {
     const pauseCleared = clearPauseUnlocked(target.id);
     const boostCleared = clearBoostUnlocked(target.id);
-    const mirrorCleared = clearMirror(target.id);
+    const mirrorCleared = clearMirrorUnlocked(target.id);
     steps.state = { pauseCleared, boostCleared, mirrorCleared };
     if (boostCleared) notes.push('强化段开关已随卸载关闭。');
     if (mirrorCleared) notes.push('镜像块开关已随卸载关闭。');

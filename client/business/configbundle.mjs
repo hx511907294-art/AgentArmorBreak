@@ -18,7 +18,7 @@ import { readPinState, pinsRestore, normalizePlacement, PLACEMENTS } from './anc
 import { layersState, layersRestoreUnlocked } from './layers.mjs';
 import { pauseStateSnapshot, pausesRestoreUnlocked } from './pause-state.mjs';
 import { boostStateSnapshot, boostRestoreUnlocked } from './boost.mjs';
-import { mirrorStateSnapshot, mirrorRestore } from './mirror.mjs';
+import { mirrorStateSnapshot, mirrorRestoreUnlocked } from './mirror.mjs';
 import { accountsStateSnapshot, accountsRestore } from './accounts.mjs';
 import { gatewayStateSnapshot, gatewayRestore, normalizeGatewaySection } from './gateway.mjs';
 import { identityStateSnapshot, identityRestore, WASH_MODES } from './identity.mjs';
@@ -485,7 +485,7 @@ export function applySections(sections, opts = {}) {
     catch (error) { results.push({ section: 'boost', key: 'targets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.mirror) {
-    try { failIf('mirror', 'injected mirror failure'); mirrorRestore(sections.mirror); results.push({ section: 'mirror', key: 'targets', ok: true }); }
+    try { failIf('mirror', 'injected mirror failure'); mirrorRestoreUnlocked(sections.mirror); results.push({ section: 'mirror', key: 'targets', ok: true }); }
     catch (error) { results.push({ section: 'mirror', key: 'targets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.accounts) {
