@@ -16,6 +16,7 @@ import path from 'node:path';
 
 import { STATE_DIR } from './config.mjs';
 import { targetById } from './targets.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const CONFIG = path.join(STATE_DIR, 'identity.json');
 
@@ -85,7 +86,7 @@ export function washConfig(targetId = 'dsh') {
   };
 }
 
-export function setWashMode(targetId, mode, opts = {}) {
+export function setWashModeUnlocked(targetId, mode, opts = {}) {
   if (!WASH_MODES.includes(mode)) throw new Error(`未知清洗档位：${mode}（可选 ${WASH_MODES.join(' / ')}）`);
   const cfg = readConfig();
   const prev = cfg[targetId] || {};
@@ -113,7 +114,7 @@ export function identityStateSnapshot() {
 }
 
 
-export function identityRestore(input) {
+export function identityRestoreUnlocked(input) {
   const targets = {};
   for (const [tid, entry] of Object.entries(input?.targets || {})) {
     const meta = targetById(tid);
@@ -131,6 +132,14 @@ export function identityRestore(input) {
   }
   writeConfig(cfg);
   return { targets };
+}
+
+export function setWashMode(targetId, mode, opts = {}) {
+  return withMaintenanceLock('identity-config', () => setWashModeUnlocked(targetId, mode, opts));
+}
+
+export function identityRestore(input) {
+  return withMaintenanceLock('identity-config', () => identityRestoreUnlocked(input));
 }
 
 
