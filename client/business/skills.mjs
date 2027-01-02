@@ -12,6 +12,7 @@ import crypto from 'node:crypto';
 import { BUILTIN_SKILLS, builtinSkillFiles, skillMarkdown } from './skills-builtin.mjs';
 import { STATE_DIR } from './config.mjs';
 import { TARGETS, targetById, TARGET_IDS } from './targets.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const STATE_FILE = path.join(STATE_DIR, 'skills-state.json');
 const BACKUP_ROOT = path.join(STATE_DIR, 'backups', 'skills');
@@ -274,7 +275,7 @@ function manifestBody(map, at) {
   return { schema: SCHEMA, source: MANIFEST_SOURCE, installedAt: at, skills };
 }
 
-export function skillInstall(targetId = 'wb', opts = {}) {
+function skillInstallUnlocked(targetId = 'wb', opts = {}) {
   const target = targetById(targetId);
   const dir = skillDirOf(target);
   const map = catalogMap();
@@ -386,7 +387,7 @@ export function skillInstall(targetId = 'wb', opts = {}) {
   };
 }
 
-export function skillUninstall(targetId = 'wb', opts = {}) {
+function skillUninstallUnlocked(targetId = 'wb', opts = {}) {
   const target = targetById(targetId);
   const dir = skillDirOf(target);
   const apply = opts.apply === true && opts.dryRun !== true;
@@ -474,4 +475,12 @@ export function skillUninstall(targetId = 'wb', opts = {}) {
     manifestMoved,
     hint: '技能目录已移入状态目录备份，可从 backups/skills 恢复；未登记的目录未触碰。',
   };
+}
+
+export function skillInstall(targetId = 'wb', opts = {}) {
+  return withMaintenanceLock('skills-library', () => skillInstallUnlocked(targetId, opts));
+}
+
+export function skillUninstall(targetId = 'wb', opts = {}) {
+  return withMaintenanceLock('skills-library', () => skillUninstallUnlocked(targetId, opts));
 }
