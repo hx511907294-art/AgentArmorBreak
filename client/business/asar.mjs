@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 function sha256(buffer) {
   return crypto.createHash('sha256').update(buffer).digest('hex');
@@ -128,7 +129,7 @@ export function readAsarPackage(file) {
   }
 }
 
-export function extractAsar(file, outDir, opts = {}) {
+function extractAsarUnlocked(file, outDir, opts = {}) {
   const source = path.resolve(String(file || ''));
   const out = path.resolve(String(outDir || ''));
   const apply = opts.apply === true && opts.dryRun !== true;
@@ -343,7 +344,7 @@ function copyStubs(stubDir, appOut) {
   return copied;
 }
 
-export function takeoverApp(appDir, opts = {}) {
+function takeoverAppUnlocked(appDir, opts = {}) {
   const apply = opts.apply === true && opts.dryRun !== true;
   const info = inspectApp(appDir);
   if (!info.ok) return { ...info, exitCode: 2 };
@@ -366,7 +367,7 @@ export function takeoverApp(appDir, opts = {}) {
     };
   }
   const written = info.asarExists
-    ? extractAsar(info.asar, info.extractedDir, { apply: true, overwrite: true })
+    ? extractAsarUnlocked(info.asar, info.extractedDir, { apply: true, overwrite: true })
     : { counts: { written: 0, skipped: 0 }, written: [] };
   const stubs = copyStubs(opts.stubsDir, info.extractedDir);
   let renamed = null;
@@ -389,4 +390,12 @@ export function takeoverApp(appDir, opts = {}) {
     hint: '接管完成：Electron 找不到 app.asar 时会加载 resources/app。原包保留在 app.asar.orig。',
     exitCode: 0,
   };
+}
+
+export function extractAsar(file, outDir, opts = {}) {
+  return withMaintenanceLock('asar-tool', () => extractAsarUnlocked(file, outDir, opts));
+}
+
+export function takeoverApp(appDir, opts = {}) {
+  return withMaintenanceLock('asar-tool', () => takeoverAppUnlocked(appDir, opts));
 }
