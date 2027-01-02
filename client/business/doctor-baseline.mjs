@@ -10,6 +10,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 import { STATE_DIR } from './config.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const FILE = path.join(STATE_DIR, 'doctor-baseline.json');
 const SCHEMA = 'saw-doctor-baseline/1';
@@ -197,7 +198,7 @@ export function readDoctorBaseline() {
   return { ...doc, file: FILE, broken: false };
 }
 
-export function saveDoctorBaseline(report) {
+export function saveDoctorBaselineUnlocked(report) {
   if (!report || !Array.isArray(report.findings)) throw new Error('诊断报告为空，无法存基线');
   const errors = report.findings.filter(item => item.level === 'error');
   if (errors.length) {
@@ -229,7 +230,7 @@ export function saveDoctorBaseline(report) {
   return { saved: true, file: FILE, at: doc.at, items: items.length, binding: doc.binding, sha256: doc.sha256 };
 }
 
-export function clearDoctorBaseline() {
+export function clearDoctorBaselineUnlocked() {
   let existed = false;
   try {
     existed = fs.existsSync(FILE);
@@ -238,6 +239,14 @@ export function clearDoctorBaseline() {
     try { fs.rmSync(FILE, { force: true }); } catch (err) { throw new Error(`基线删不掉：${err?.message || err}`); }
   }
   return { cleared: existed, file: FILE };
+}
+
+export function saveDoctorBaseline(report) {
+  return withMaintenanceLock('doctor-baseline', () => saveDoctorBaselineUnlocked(report));
+}
+
+export function clearDoctorBaseline() {
+  return withMaintenanceLock('doctor-baseline', () => clearDoctorBaselineUnlocked());
 }
 
 
