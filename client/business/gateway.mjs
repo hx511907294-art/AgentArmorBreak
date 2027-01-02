@@ -819,7 +819,7 @@ function writeEvents(entries) {
   return payload;
 }
 
-function recordEvent(meta, policy, refusal, strippedThink) {
+function recordEventUnlocked(meta, policy, refusal, strippedThink) {
   const entry = {
     at: new Date().toISOString(),
     kind: 'refusal-opening',
@@ -831,6 +831,10 @@ function recordEvent(meta, policy, refusal, strippedThink) {
   };
   writeEvents([...readEvents(), entry]);
   return entry;
+}
+
+function recordEvent(meta, policy, refusal, strippedThink) {
+  return withMaintenanceLock('gateway-events', () => recordEventUnlocked(meta, policy, refusal, strippedThink));
 }
 
 export function gatewayEvents(limit = 50) {
@@ -846,7 +850,7 @@ export function gatewayEvents(limit = 50) {
   };
 }
 
-export function clearGatewayEvents() {
+export function clearGatewayEventsUnlocked() {
   const removed = readEvents().length;
   writeEvents([]);
   return { cleared: removed, ...gatewayEvents() };
@@ -863,7 +867,7 @@ export function applyGatewayResponse(input, opts = {}) {
   const refusal = detectRefusal(cfg.response.stripThink ? text : stripThinkText(text));
   let recorded = null;
   if (cfg.response.refusalWatch && refusal.refusal && opts.record !== false) {
-    recorded = recordEvent(meta, policy, refusal, changed);
+    try { recorded = recordEvent(meta, policy, refusal, changed); } catch { recorded = null; }
   }
   return {
     body,
@@ -898,4 +902,8 @@ export function clearGatewayRoutes() {
 
 export function gatewayRestore(input) {
   return withMaintenanceLock('gateway-config', () => gatewayRestoreUnlocked(input));
+}
+
+export function clearGatewayEvents() {
+  return withMaintenanceLock('gateway-events', () => clearGatewayEventsUnlocked());
 }
