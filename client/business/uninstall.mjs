@@ -13,7 +13,7 @@ import { restoreLayer } from './injector.mjs';
 import { TARGET_IDS, targetById } from './targets.mjs';
 import { purgeResidue, scanResidue } from './residue.mjs';
 import { evaluateProcessGate } from './procgate.mjs';
-import { clearPause } from './pause-state.mjs';
+import { clearPauseUnlocked } from './pause-state.mjs';
 import { clearBoost } from './boost.mjs';
 import { clearMirror } from './mirror.mjs';
 import { withMaintenanceLock } from './maintenance-lock.mjs';
@@ -75,7 +75,7 @@ function uninstallTargetUnlocked(targetId = 'wb', opts = {}) {
   
   
   if (apply) {
-    const pauseCleared = clearPause(target.id);
+    const pauseCleared = clearPauseUnlocked(target.id);
     const boostCleared = clearBoost(target.id);
     const mirrorCleared = clearMirror(target.id);
     steps.state = { pauseCleared, boostCleared, mirrorCleared };

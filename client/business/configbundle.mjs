@@ -16,7 +16,7 @@ import { secretDeepDefault, setSecretDeepDefault } from './secretcheck.mjs';
 import { scopesState, scopesRestoreUnlocked } from './scopes.mjs';
 import { readPinState, pinsRestore, normalizePlacement, PLACEMENTS } from './anchor-pins.mjs';
 import { layersState, layersRestoreUnlocked } from './layers.mjs';
-import { pauseStateSnapshot, pausesRestore } from './pause-state.mjs';
+import { pauseStateSnapshot, pausesRestoreUnlocked } from './pause-state.mjs';
 import { boostStateSnapshot, boostRestore } from './boost.mjs';
 import { mirrorStateSnapshot, mirrorRestore } from './mirror.mjs';
 import { accountsStateSnapshot, accountsRestore } from './accounts.mjs';
@@ -477,7 +477,7 @@ export function applySections(sections, opts = {}) {
     catch (error) { results.push({ section: 'layers', key: 'targets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.pause) {
-    try { failIf('pause', 'injected pause failure'); pausesRestore(sections.pause); results.push({ section: 'pause', key: 'targets', ok: true }); }
+    try { failIf('pause', 'injected pause failure'); pausesRestoreUnlocked(sections.pause); results.push({ section: 'pause', key: 'targets', ok: true }); }
     catch (error) { results.push({ section: 'pause', key: 'targets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.boost) {

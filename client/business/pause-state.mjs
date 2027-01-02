@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { STATE_DIR } from './config.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const STATE_FILE = path.join(STATE_DIR, 'pauses.json');
 
@@ -51,7 +52,7 @@ export function allPauseInfo(targetIds = []) {
   return ids.map(id => pauseInfo(id));
 }
 
-export function pauseTargetState(targetId, reason = '') {
+export function pauseTargetStateUnlocked(targetId, reason = '') {
   const state = readAll();
   state.targets[targetId] = {
     paused: true,
@@ -62,7 +63,7 @@ export function pauseTargetState(targetId, reason = '') {
   return pauseInfo(targetId);
 }
 
-export function resumeTargetState(targetId) {
+export function resumeTargetStateUnlocked(targetId) {
   const state = readAll();
   const had = Boolean(state.targets[targetId]);
   if (had) {
@@ -72,8 +73,8 @@ export function resumeTargetState(targetId) {
   return { target: targetId, wasPaused: Boolean(had && had.paused === true), at: new Date().toISOString() };
 }
 
-export function clearPause(targetId) {
-  return resumeTargetState(targetId).wasPaused;
+export function clearPauseUnlocked(targetId) {
+  return resumeTargetStateUnlocked(targetId).wasPaused;
 }
 
 export function pausedTargetIds(targetIds = []) {
@@ -95,7 +96,7 @@ export function pauseStateSnapshot() {
 }
 
 
-export function pausesRestore(snapshot) {
+export function pausesRestoreUnlocked(snapshot) {
   const state = readAll();
   for (const id of Object.keys(state.targets)) {
     if (state.targets[id]?.paused === true) delete state.targets[id];
@@ -112,4 +113,20 @@ export function pausesRestore(snapshot) {
   }
   writeAll(state);
   return pauseStateSnapshot();
+}
+
+export function pauseTargetState(targetId, reason = '') {
+  return withMaintenanceLock('pause-state', () => pauseTargetStateUnlocked(targetId, reason));
+}
+
+export function resumeTargetState(targetId) {
+  return withMaintenanceLock('pause-state', () => resumeTargetStateUnlocked(targetId));
+}
+
+export function clearPause(targetId) {
+  return withMaintenanceLock('pause-state', () => clearPauseUnlocked(targetId));
+}
+
+export function pausesRestore(snapshot) {
+  return withMaintenanceLock('pause-state', () => pausesRestoreUnlocked(snapshot));
 }
