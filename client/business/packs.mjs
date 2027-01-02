@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 import { STATE_DIR, VERSION } from './config.mjs';
 import { withMaintenanceLock } from './maintenance-lock.mjs';
 import { targetById } from './targets.mjs';
-import { personaApply, personaRead, personaWrite } from './personas.mjs';
+import { personaApply, personaRead, personaWriteUnlocked } from './personas.mjs';
 import { setBoostUnlocked } from './boost.mjs';
 import { assertTargetInScope } from './scopes.mjs';
 import { resolveTargetFile } from './injector.mjs';
@@ -1263,7 +1263,7 @@ function packImportUnlocked(bundle, opts = {}) {
   let personaPrev = null;
   if (persona) {
     try { personaPrev = fs.readFileSync(path.join(STATE_DIR, 'personas', `${persona.id}.md`)); } catch { personaPrev = null; }
-    personaWrite(persona.id, persona.text, { source: 'import' });
+        personaWriteUnlocked(persona.id, persona.text, { source: 'import' });
   }
   const nextState = readAll();
   nextState.packs[id] = normalized;
@@ -1289,7 +1289,7 @@ function packImportUnlocked(bundle, opts = {}) {
         if (personaPrev === null) {
           try { fs.rmSync(path.join(STATE_DIR, 'personas', `${persona.id}.md`), { force: true }); } catch { }
         } else {
-          personaWrite(persona.id, personaPrev.toString('utf8'), { source: personaAction === 'create' ? 'local' : 'import' });
+          personaWriteUnlocked(persona.id, personaPrev.toString('utf8'), { source: personaAction === 'create' ? 'local' : 'import' });
         }
         personaRolledBack = true;
       } catch { personaRolledBack = false; }

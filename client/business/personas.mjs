@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { STATE_DIR, VERSION } from './config.mjs';
 import { TARGET_IDS, targetById } from './targets.mjs';
 import { injectLayer } from './injector.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const DIR = path.join(STATE_DIR, 'personas');
 const HISTORY_DIR = path.join(DIR, '.history');
@@ -112,7 +113,7 @@ function archiveCurrent(id, text) {
   return version;
 }
 
-export function personaWrite(id, text, opts = {}) {
+export function personaWriteUnlocked(id, text, opts = {}) {
   if (!ID_RE.test(String(id || ''))) throw new Error('人设 id 只允许字母、数字、点、下划线与连字符');
   const body = String(text || '');
   if (!body.trim()) throw new Error('人设内容不能为空');
@@ -162,26 +163,26 @@ export function personaHistory(id) {
   return { id, keep: HISTORY_KEEP, count: versions.length, versions };
 }
 
-export function personaRestore(id, version) {
+export function personaRestoreUnlocked(id, version) {
   if (!ID_RE.test(String(id || ''))) throw new Error('人设 id 只允许字母、数字、点、下划线与连字符');
   if (!VERSION_RE.test(String(version || ''))) throw new Error('版本号格式不正确（先 --persona history <id> 查看）');
   const file = path.join(HISTORY_DIR, id, `${version}.md`);
   if (!fs.existsSync(file)) throw new Error(`历史版本不存在：${id} ${version}`);
   const text = fs.readFileSync(file, 'utf8');
-  const written = personaWrite(id, text);
+  const written = personaWriteUnlocked(id, text);
   return { id, restored: version, bytes: written.bytes, sha256: digest(text) };
 }
 
 
 
 
-export function personaPin(id, version) {
+export function personaPinUnlocked(id, version) {
   if (!ID_RE.test(String(id || ''))) throw new Error('人设 id 只允许字母、数字、点、下划线与连字符');
   if (!VERSION_RE.test(String(version || ''))) throw new Error('版本号格式不正确（先 --persona history <id> 查看）');
   const file = path.join(HISTORY_DIR, id, `${version}.md`);
   if (!fs.existsSync(file)) throw new Error(`历史版本不存在：${id} ${version}`);
   const text = fs.readFileSync(file, 'utf8');
-  const written = personaWrite(id, text);
+  const written = personaWriteUnlocked(id, text);
   const meta = readMeta();
   const now = new Date().toISOString();
   meta[id] = { ...(meta[id] || {}), pin: { version, at: now } };
@@ -189,7 +190,7 @@ export function personaPin(id, version) {
   return { id, pinned: version, bytes: written.bytes, sha256: digest(text), at: now };
 }
 
-export function personaUnpin(id) {
+export function personaUnpinUnlocked(id) {
   if (!ID_RE.test(String(id || ''))) throw new Error('人设 id 只允许字母、数字、点、下划线与连字符');
   const meta = readMeta();
   if (!meta[id] || !meta[id].pin) throw new Error(`人设未固定版本：${id}`);
@@ -206,7 +207,7 @@ export function personaPinState(id) {
   return (meta[id] && meta[id].pin) || null;
 }
 
-export function personaDelete(id) {
+export function personaDeleteUnlocked(id) {
   if (id === 'default') throw new Error('内置 default 人设不可删除');
   const file = path.join(DIR, `${id}.md`);
   if (!fs.existsSync(file)) throw new Error(`人设不存在：${id}`);
@@ -387,4 +388,24 @@ export function personaManifest(opts = {}) {
     result.exported = { path: file, bytes, sha256: result.sha256 };
   }
   return result;
+}
+
+export function personaWrite(id, text, opts = {}) {
+  return withMaintenanceLock('persona-library', () => personaWriteUnlocked(id, text, opts));
+}
+
+export function personaRestore(id, version) {
+  return withMaintenanceLock('persona-library', () => personaRestoreUnlocked(id, version));
+}
+
+export function personaPin(id, version) {
+  return withMaintenanceLock('persona-library', () => personaPinUnlocked(id, version));
+}
+
+export function personaUnpin(id) {
+  return withMaintenanceLock('persona-library', () => personaUnpinUnlocked(id));
+}
+
+export function personaDelete(id) {
+  return withMaintenanceLock('persona-library', () => personaDeleteUnlocked(id));
 }
