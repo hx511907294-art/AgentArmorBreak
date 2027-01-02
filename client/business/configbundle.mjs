@@ -20,7 +20,7 @@ import { pauseStateSnapshot, pausesRestoreUnlocked } from './pause-state.mjs';
 import { boostStateSnapshot, boostRestoreUnlocked } from './boost.mjs';
 import { mirrorStateSnapshot, mirrorRestoreUnlocked } from './mirror.mjs';
 import { accountsStateSnapshot, accountsRestoreUnlocked } from './accounts.mjs';
-import { gatewayStateSnapshot, gatewayRestore, normalizeGatewaySection } from './gateway.mjs';
+import { gatewayStateSnapshot, gatewayRestoreUnlocked, normalizeGatewaySection } from './gateway.mjs';
 import { identityStateSnapshot, identityRestoreUnlocked, WASH_MODES } from './identity.mjs';
 import { priorityStateSnapshot, priorityRestoreUnlocked } from './priority.mjs';
 import { TARGET_IDS, targetById } from './targets.mjs';
@@ -498,7 +498,7 @@ export function applySections(sections, opts = {}) {
     }
   }
   if (sections.gateway) {
-    try { failIf('gateway', 'injected gateway failure'); gatewayRestore(sections.gateway); results.push({ section: 'gateway', key: 'mode+persona+routing+response', ok: true }); }
+    try { failIf('gateway', 'injected gateway failure'); gatewayRestoreUnlocked(sections.gateway); results.push({ section: 'gateway', key: 'mode+persona+routing+response', ok: true }); }
     catch (error) { results.push({ section: 'gateway', key: 'mode+persona+routing+response', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.identity) {

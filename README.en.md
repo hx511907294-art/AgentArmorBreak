@@ -48,16 +48,16 @@ Zero third-party runtime dependencies, single-file exe, double-click to run,
 
 | Item | Value |
 |---|---|
-| File | [`AgentArmorBreak-v1.46.30.exe`](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.46.30/AgentArmorBreak-v1.46.30.exe) |
-| Size | 103,565,473 bytes (98.8 MB) |
-| SHA-256 | `1905947e579cd1b34b26bb954ce6b9566764aca2108bc371145c6e1ad48b175d` |
+| File | [`AgentArmorBreak-v1.46.31.exe`](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.46.31/AgentArmorBreak-v1.46.31.exe) |
+| Size | 103,650,977 bytes (98.8 MB) |
+| SHA-256 | `89077706fced0b088e5d55778180dec3b7d2dbd314460eadb716bb06486ea229` |
 | OS | Windows 10 / 11, x64 |
 | Requirements | No Node.js install, no `npm install` |
 
 All versions: [Releases](https://github.com/superarmor998/AgentArmorBreak/releases).
-Verify with `certutil -hashfile AgentArmorBreak-v1.46.30.exe SHA256`.
+Verify with `certutil -hashfile AgentArmorBreak-v1.46.31.exe SHA256`.
 
-📖 **Illustrated user guide V1.0 (Simplified Chinese PDF)**: [Download the PDF](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.46.30/AgentArmorBreak-v1.46.30-Manual-zh-CN.pdf) — 38 pages, 15 UI figures; covers startup and terms confirmation, the navigator, Agent consoles, advanced maintenance, the toolbox, workflows, FAQ and a CLI appendix.
+📖 **Illustrated user guide V1.0 (Simplified Chinese PDF)**: [Download the PDF](https://github.com/superarmor998/AgentArmorBreak/releases/download/v1.46.31/AgentArmorBreak-v1.46.31-Manual-zh-CN.pdf) — 38 pages, 15 UI figures; covers startup and terms confirmation, the navigator, Agent consoles, advanced maintenance, the toolbox, workflows, FAQ and a CLI appendix.
 
 ## 📑 Contents
 

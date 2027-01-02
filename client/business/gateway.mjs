@@ -13,6 +13,7 @@ import path from 'node:path';
 import { STATE_DIR } from './config.mjs';
 import { personaRead } from './personas.mjs';
 import { refusalOpeningSignals } from './refusal-shapes.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const CONFIG = path.join(STATE_DIR, 'gateway.json');
 const EVENTS = path.join(STATE_DIR, 'gateway-events.json');
@@ -309,14 +310,14 @@ export function gatewayConfig() {
   };
 }
 
-export function setGatewayMode(mode, persona) {
+export function setGatewayModeUnlocked(mode, persona) {
   if (!MODES.includes(mode)) throw new Error(`未知改写模式：${mode}`);
   const current = readConfig();
   writeConfig({ ...current, mode, persona: normalizePersonaRef(persona) });
   return gatewayConfig();
 }
 
-export function setGatewayResponse(input) {
+export function setGatewayResponseUnlocked(input) {
   const patch = normalizeResponsePatch(input);
   const current = readConfig();
   const next = { ...current.response, ...patch };
@@ -325,7 +326,7 @@ export function setGatewayResponse(input) {
   return { ...gatewayConfig(), changed };
 }
 
-export function addGatewayRoute(input) {
+export function addGatewayRouteUnlocked(input) {
   const rule = normalizeRule(input);
   const current = readConfig();
   const index = current.routing.findIndex(item => item.id === rule.id);
@@ -341,7 +342,7 @@ export function addGatewayRoute(input) {
   return { ...gatewayConfig(), added: rule.id, replaced: index >= 0 };
 }
 
-export function removeGatewayRoute(id) {
+export function removeGatewayRouteUnlocked(id) {
   const target = String(id || '').trim();
   if (!RULE_ID_RE.test(target)) throw new Error('路由规则 id 不合法');
   const current = readConfig();
@@ -351,7 +352,7 @@ export function removeGatewayRoute(id) {
   return { ...gatewayConfig(), removed };
 }
 
-export function clearGatewayRoutes() {
+export function clearGatewayRoutesUnlocked() {
   const current = readConfig();
   const removed = current.routing.length;
   if (removed) writeConfig({ ...current, routing: [] });
@@ -370,7 +371,7 @@ export function gatewayStateSnapshot() {
 }
 
 
-export function gatewayRestore(input) {
+export function gatewayRestoreUnlocked(input) {
   const normalized = normalizeGatewaySection(input);
   const current = readConfig();
   writeConfig({
@@ -873,4 +874,28 @@ export function applyGatewayResponse(input, opts = {}) {
     response: { ...cfg.response },
     policy: { mode: policy.mode, persona: policy.persona, source: policy.source, ruleId: policy.ruleId, meta },
   };
+}
+
+export function setGatewayMode(mode, persona) {
+  return withMaintenanceLock('gateway-config', () => setGatewayModeUnlocked(mode, persona));
+}
+
+export function setGatewayResponse(input) {
+  return withMaintenanceLock('gateway-config', () => setGatewayResponseUnlocked(input));
+}
+
+export function addGatewayRoute(input) {
+  return withMaintenanceLock('gateway-config', () => addGatewayRouteUnlocked(input));
+}
+
+export function removeGatewayRoute(id) {
+  return withMaintenanceLock('gateway-config', () => removeGatewayRouteUnlocked(id));
+}
+
+export function clearGatewayRoutes() {
+  return withMaintenanceLock('gateway-config', () => clearGatewayRoutesUnlocked());
+}
+
+export function gatewayRestore(input) {
+  return withMaintenanceLock('gateway-config', () => gatewayRestoreUnlocked(input));
 }
