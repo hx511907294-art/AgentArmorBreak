@@ -22,7 +22,7 @@ import { mirrorStateSnapshot, mirrorRestoreUnlocked } from './mirror.mjs';
 import { accountsStateSnapshot, accountsRestore } from './accounts.mjs';
 import { gatewayStateSnapshot, gatewayRestore, normalizeGatewaySection } from './gateway.mjs';
 import { identityStateSnapshot, identityRestore, WASH_MODES } from './identity.mjs';
-import { priorityStateSnapshot, priorityRestore } from './priority.mjs';
+import { priorityStateSnapshot, priorityRestoreUnlocked } from './priority.mjs';
 import { TARGET_IDS, targetById } from './targets.mjs';
 import { withMaintenanceLock } from './maintenance-lock.mjs';
 
@@ -506,7 +506,7 @@ export function applySections(sections, opts = {}) {
     catch (error) { results.push({ section: 'identity', key: 'targets', ok: false, error: String(error?.message || error) }); }
   }
   if (sections.priority) {
-    try { failIf('priority', 'injected priority failure'); priorityRestore(sections.priority); results.push({ section: 'priority', key: 'overrides', ok: true }); }
+    try { failIf('priority', 'injected priority failure'); priorityRestoreUnlocked(sections.priority); results.push({ section: 'priority', key: 'overrides', ok: true }); }
     catch (error) { results.push({ section: 'priority', key: 'overrides', ok: false, error: String(error?.message || error) }); }
   }
   return results;

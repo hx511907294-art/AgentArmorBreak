@@ -15,6 +15,7 @@ import path from 'node:path';
 
 import { STATE_DIR } from './config.mjs';
 import { TARGET_IDS, targetById } from './targets.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const CONFIG = path.join(STATE_DIR, 'priority.json');
 
@@ -123,7 +124,7 @@ export function priorityReport(targetId = 'dsh') {
   };
 }
 
-export function setPriority(targetId, layerId, value) {
+export function setPriorityUnlocked(targetId, layerId, value) {
   const target = targetById(targetId);
   const meta = target.layers.find(layer => layer.id === layerId);
   if (!meta) throw new Error(`未知层：${layerId}（可选 ${target.layers.map(l => l.id).join(' / ')}）`);
@@ -147,13 +148,13 @@ export function setPriority(targetId, layerId, value) {
   };
 }
 
-export function setPreset(targetId, layerId, presetId) {
+export function setPresetUnlocked(targetId, layerId, presetId) {
   const preset = PRESETS.find(item => item.id === presetId);
   if (!preset) throw new Error(`未知预设：${presetId}（可选 ${PRESETS.map(p => p.id).join(' / ')}）`);
-  return setPriority(targetId, layerId, preset.value);
+  return setPriorityUnlocked(targetId, layerId, preset.value);
 }
 
-export function resetPriority(targetId, layerId) {
+export function resetPriorityUnlocked(targetId, layerId) {
   const target = targetById(targetId);
   const cfg = readConfig();
   if (cfg.overrides?.[target.id]) {
@@ -194,7 +195,7 @@ export function priorityStateSnapshot() {
 }
 
 
-export function priorityRestore(input) {
+export function priorityRestoreUnlocked(input) {
   const overrides = {};
   for (const [tid, bucket] of Object.entries(input?.overrides || {})) {
     const target = targetById(tid);
@@ -212,4 +213,20 @@ export function priorityRestore(input) {
   }
   writeConfig({ overrides, updatedAt: new Date().toISOString() });
   return { overrides };
+}
+
+export function setPriority(targetId, layerId, value) {
+  return withMaintenanceLock('priority-config', () => setPriorityUnlocked(targetId, layerId, value));
+}
+
+export function setPreset(targetId, layerId, presetId) {
+  return withMaintenanceLock('priority-config', () => setPresetUnlocked(targetId, layerId, presetId));
+}
+
+export function resetPriority(targetId, layerId) {
+  return withMaintenanceLock('priority-config', () => resetPriorityUnlocked(targetId, layerId));
+}
+
+export function priorityRestore(input) {
+  return withMaintenanceLock('priority-config', () => priorityRestoreUnlocked(input));
 }
