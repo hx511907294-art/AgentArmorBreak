@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { STATE_DIR, WORKBUDDY_HOME } from './config.mjs';
+import { withMaintenanceLock } from './maintenance-lock.mjs';
 
 const STATE_FILE = path.join(STATE_DIR, 'accounts.json');
 const ACCOUNT_RE = /^user-.+-personal$/;
@@ -99,7 +100,7 @@ function saveExclude(exclude) {
   writeAll({ wb: { exclude: clean, at: new Date().toISOString() } });
 }
 
-export function selectAccount(name) {
+export function selectAccountUnlocked(name) {
   const value = validateName(name);
   const others = accountNames().filter(item => item !== value);
   saveExclude(others);
@@ -111,7 +112,7 @@ export function selectAccount(name) {
   };
 }
 
-export function setAccountExcluded(name, excluded) {
+export function setAccountExcludedUnlocked(name, excluded) {
   const value = validateName(name);
   const current = new Set(excludedAccounts());
   if (excluded) {
@@ -132,7 +133,7 @@ export function setAccountExcluded(name, excluded) {
   };
 }
 
-export function resetAccounts() {
+export function resetAccountsUnlocked() {
   const had = excludedAccounts().length;
   saveExclude([]);
   return { ...accountInfo(), changed: had > 0, reset: had, note: had ? '账号排除表已清空，落点回到排序首个账号。' : '账号排除表原本为空。' };
@@ -145,7 +146,7 @@ export function accountsStateSnapshot() {
 
 
 
-export function accountsRestore(snapshot) {
+export function accountsRestoreUnlocked(snapshot) {
   const names = new Set(accountNames());
   const requested = Array.isArray(snapshot?.wb?.exclude) ? snapshot.wb.exclude : [];
   const valid = [...new Set(requested.map(String).filter(name => ACCOUNT_RE.test(name)))].sort();
@@ -156,4 +157,20 @@ export function accountsRestore(snapshot) {
   }
   saveExclude(keep);
   return { wb: { exclude: excludedAccounts().sort() }, dropped };
+}
+
+export function selectAccount(name) {
+  return withMaintenanceLock('accounts-config', () => selectAccountUnlocked(name));
+}
+
+export function setAccountExcluded(name, excluded) {
+  return withMaintenanceLock('accounts-config', () => setAccountExcludedUnlocked(name, excluded));
+}
+
+export function resetAccounts() {
+  return withMaintenanceLock('accounts-config', () => resetAccountsUnlocked());
+}
+
+export function accountsRestore(snapshot) {
+  return withMaintenanceLock('accounts-config', () => accountsRestoreUnlocked(snapshot));
 }

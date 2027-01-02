@@ -19,7 +19,7 @@ import { layersState, layersRestoreUnlocked } from './layers.mjs';
 import { pauseStateSnapshot, pausesRestoreUnlocked } from './pause-state.mjs';
 import { boostStateSnapshot, boostRestoreUnlocked } from './boost.mjs';
 import { mirrorStateSnapshot, mirrorRestoreUnlocked } from './mirror.mjs';
-import { accountsStateSnapshot, accountsRestore } from './accounts.mjs';
+import { accountsStateSnapshot, accountsRestoreUnlocked } from './accounts.mjs';
 import { gatewayStateSnapshot, gatewayRestore, normalizeGatewaySection } from './gateway.mjs';
 import { identityStateSnapshot, identityRestoreUnlocked, WASH_MODES } from './identity.mjs';
 import { priorityStateSnapshot, priorityRestoreUnlocked } from './priority.mjs';
@@ -491,7 +491,7 @@ export function applySections(sections, opts = {}) {
   if (sections.accounts) {
     try {
       failIf('accounts', 'injected accounts failure');
-      const restored = accountsRestore(sections.accounts);
+      const restored = accountsRestoreUnlocked(sections.accounts);
       results.push({ section: 'accounts', key: 'wb.exclude', ok: true, dropped: restored.dropped });
     } catch (error) {
       results.push({ section: 'accounts', key: 'wb.exclude', ok: false, error: String(error?.message || error) });
